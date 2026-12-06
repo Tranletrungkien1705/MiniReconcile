@@ -97,4 +97,22 @@ public class ReconServiceTests
             Assert.Equal(1, d.PartnerCount);
         }
     }
+
+    [Fact]
+    public async Task Partners_SearchCaseInsensitive_AndFullStatementLifecycle()
+    {
+        var (db, svc, conn) = NewSvc(); using (conn)
+        {
+            var pid = await svc.CreatePartnerAsync(new Partner { Code = "DL-99", Name = "Đại lý Bình Minh" });
+            var found = await svc.PartnersAsync("bình minh");
+            Assert.Single(found);
+            await svc.AddEntryAsync(new LedgerEntry { PartnerId = pid, Type = LedgerType.Debit, Amount = 2_500_000, DocNo = "HD-99" });
+            var (ok, _, sid) = await svc.CreateStatementAsync(pid, DateTime.Today.AddDays(-1), DateTime.Today);
+            Assert.True(ok);
+            Assert.True((await svc.SetStatusAsync(sid, StatementStatus.Sent, null)).ok);
+            Assert.True((await svc.SetStatusAsync(sid, StatementStatus.Disputed, "Lệch VAT")).ok);
+            Assert.True((await svc.SetStatusAsync(sid, StatementStatus.Closed, null)).ok);
+            Assert.Equal(StatementStatus.Closed, (await svc.GetStatementAsync(sid))!.Status);
+        }
+    }
 }

@@ -41,7 +41,11 @@ public class ReconService(AppDbContext db) : IReconService
     public Task<List<Partner>> PartnersAsync(string? q)
     {
         var query = db.Partners.AsQueryable();
-        if (!string.IsNullOrWhiteSpace(q)) query = query.Where(p => p.Name.Contains(q) || p.Code.Contains(q));
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var pat = $"%{q.Trim()}%";
+            query = query.Where(p => EF.Functions.Like(p.Name, pat) || EF.Functions.Like(p.Code, pat));
+        }
         return query.OrderBy(p => p.Code).ToListAsync();
     }
 
@@ -179,6 +183,7 @@ public class ReconService(AppDbContext db) : IReconService
         var debit = inPeriod.Where(e => e.Type == LedgerType.Debit).Sum(e => e.Amount);
         var credit = inPeriod.Where(e => e.Type == LedgerType.Credit).Sum(e => e.Amount);
 
+        using var tx = await db.Database.BeginTransactionAsync();
         var st = new Statement
         {
             No = $"DS{DateTime.Today:yyyyMM}-{p.Code}-{await db.Statements.CountAsync() + 1:D3}",
@@ -191,6 +196,7 @@ public class ReconService(AppDbContext db) : IReconService
 
         foreach (var e in inPeriod) e.StatementId = st.Id;
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return (true, $"Đã lập bảng đối soát {st.No} ({inPeriod.Count} dòng).", st.Id);
     }
 

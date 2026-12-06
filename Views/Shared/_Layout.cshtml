@@ -42,12 +42,12 @@
             <div class="nav-section">Hệ thống</div>
             <a class="nav-link @(Nav("Org"))" href="/Org"><i class="bi bi-building"></i> Tổ chức</a>
         </div>
-        <div class="mt-auto p-3" style="color:#3f5b57;font-size:11px">Đối soát công nợ · tuổi nợ · demo</div>
+        <div class="mt-auto p-3" style="color:#3f5b57;font-size:11px">Đối soát công nợ · Tuổi nợ FIFO</div>
     </nav>
     <div class="main-content flex-fill" style="overflow-x:hidden">
         <div class="topbar d-flex align-items-center justify-content-between">
             <h6 class="mb-0 fw-bold">@ViewData["Title"]</h6>
-            <a href="/Org" class="text-muted small text-decoration-none"><i class="bi bi-building me-1"></i>@(Context.Request.Cookies["org_name"] ?? "Demo Đối soát")</a>
+            <a href="/Org" class="text-muted small text-decoration-none"><i class="bi bi-building me-1"></i>@(Context.Request.Cookies["org_name"] ?? "Doanh nghiệp Chuẩn")</a>
         </div>
         <div class="content-area">
             @if (TempData["Success"] != null) { <div class="alert alert-success alert-dismissible fade show"><i class="bi bi-check-circle me-2"></i>@TempData["Success"]<button class="btn-close" data-bs-dismiss="alert"></button></div> }
