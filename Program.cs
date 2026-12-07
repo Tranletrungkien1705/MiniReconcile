@@ -75,6 +75,7 @@ app.Use(async (ctx, next) =>
     await next();
 });
 
+app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapGet("/healthz", () => "ok");
 app.MapGet("/api/summary", async (IReconService svc) =>
@@ -180,6 +181,7 @@ app.MapPost("/api/import/ledger", async (List<ImportLedgerDto> rows, AppDbContex
 });
 
 app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
+app.MapFallbackToFile("index.html");
 app.Run();
 
 record RegisterOrgDto(string Name);
