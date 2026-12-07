@@ -17,7 +17,15 @@ export const api = {
   statements: (status) => req(`/statements${status != null ? `?status=${status}` : ''}`),
   statement: (id) => req(`/statements/${id}`),
   createStatement: (b) => req('/statements', { method: 'POST', body: b }),
-  setStatus: (id, status, note) => req(`/statements/${id}/status`, { method: 'POST', body: { status, note } })
+  setStatus: (id, status, note) => req(`/statements/${id}/status`, { method: 'POST', body: { status, note } }),
+  exportExcelUrl: () => `${base}/export/reconcile.xlsx`,
+  exportPdfUrl: (opts = {}) => {
+    const qs = new URLSearchParams()
+    if (opts.statementId) qs.set('statementId', String(opts.statementId))
+    if (opts.partnerId) qs.set('partnerId', String(opts.partnerId))
+    const q = qs.toString()
+    return `${base}/export/reconcile.pdf${q ? `?${q}` : ''}`
+  }
 }
 export const fmtMoney = (n) => (n ?? 0).toLocaleString('vi-VN') + 'đ'
 export const fmtDate = (s) => s ? new Date(s).toLocaleDateString('vi-VN') : '—'

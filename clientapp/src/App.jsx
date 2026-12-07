@@ -137,8 +137,12 @@ function PartnerDrawer({ id, onClose, onChanged, onOpenCreateStatement }) {
       onClose={onClose}
       footer={
         <>
-          <button className="btn ghost sm" onClick={() => downloadCsv(`congno-${p.code}.csv`, ['Ngay', 'ChungTu', 'Loai', 'SoTien', 'HanTT', 'TrangThai'], p.ledger.map(l => [fmtDate(l.entryDate), l.docNo, l.typeText, l.amount, fmtDate(l.dueDate), l.frozen ? 'DaDoiSoat' : 'ChuaDoiSoat']))}><Icon.Download /> Xuất Sổ công nợ</button>
-          <button className="btn sm" onClick={() => onOpenCreateStatement(p.id)}>+ Lập bảng đối soát cho đối tác</button>
+          <div className="row">
+            <a className="btn ghost sm" href={api.exportExcelUrl()}>Xuất Excel (.xlsx)</a>
+            <a className="btn ghost sm" href={api.exportPdfUrl({ partnerId: p.id })} target="_blank" rel="noreferrer">In / Tải PDF</a>
+            <button className="btn ghost sm" onClick={() => downloadCsv(`congno-${p.code}.csv`, ['Ngay', 'ChungTu', 'Loai', 'SoTien', 'HanTT', 'TrangThai'], p.ledger.map(l => [fmtDate(l.entryDate), l.docNo, l.typeText, l.amount, fmtDate(l.dueDate), l.frozen ? 'DaDoiSoat' : 'ChuaDoiSoat']))}><Icon.Download /> Xuất CSV</button>
+          </div>
+          <button className="btn sm" onClick={() => onOpenCreateStatement(p.id)}>+ Lập bảng đối soát</button>
         </>
       }
     >
@@ -213,8 +217,9 @@ function StatementDrawer({ id, onClose, onChanged }) {
       footer={
         <>
           <div className="row">
+            <a className="btn ghost sm" href={api.exportExcelUrl()}>Xuất Excel (.xlsx)</a>
+            <a className="btn ghost sm" href={api.exportPdfUrl({ statementId: s.id })} target="_blank" rel="noreferrer">In / Tải PDF</a>
             <button className="btn ghost sm" onClick={() => downloadCsv(`${s.no}.csv`, ['Ngay', 'ChungTu', 'Loai', 'SoTien'], s.lines.map(l => [fmtDate(l.entryDate), l.docNo, l.typeText, l.amount]))}><Icon.Download /> Xuất CSV</button>
-            <button className="btn ghost sm" onClick={() => window.print()}>In biên bản</button>
           </div>
           <div className="row">
             {s.status === 0 && <button className="btn sm" onClick={() => act(1)}>Gửi đối tác xác nhận</button>}
@@ -430,12 +435,14 @@ function Partners({ refreshKey, onOpenPartner, onNewPartner }) {
         <div className="row">
           <input style={{ width: 220 }} placeholder="Tìm tên hoặc mã đối tác..." value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load()} />
           <button className="btn ghost sm" onClick={load}>Tìm kiếm</button>
+          <a className="btn ghost sm" href={api.exportExcelUrl()}>Xuất Excel (.xlsx)</a>
+          <a className="btn ghost sm" href={api.exportPdfUrl()} target="_blank" rel="noreferrer">In / Tải PDF</a>
           <button className="btn sm" onClick={onNewPartner}><Icon.Plus /> Thêm đối tác</button>
         </div>
       </div>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Mã</th><th>Tên đối tác</th><th>SĐT</th><th className="right">Dư nợ hiện tại</th><th className="right">Nợ quá hạn</th></tr></thead>
+          <thead><tr><th>Mã</th><th>Tên đối tác</th><th>SĐT</th><th className="right">Dư nợ hiện tại</th><th className="right">Nợ quá hạn</th><th className="right">Biên bản</th></tr></thead>
           <tbody>
             {rows.map(p => (
               <tr key={p.id} className="clickable" onClick={() => onOpenPartner(p.id)}>
@@ -444,9 +451,10 @@ function Partners({ refreshKey, onOpenPartner, onNewPartner }) {
                 <td className="muted">{p.phone || '—'}</td>
                 <td className="right tnum" style={{ fontWeight: 700 }}>{fmtMoney(p.balance)}</td>
                 <td className="right tnum" style={{ color: p.overdue > 0 ? 'var(--err)' : 'var(--ok)', fontWeight: 600 }}>{fmtMoney(p.overdue)}</td>
+                <td className="right" onClick={e => e.stopPropagation()}><a className="btn xs ghost" href={api.exportPdfUrl({ partnerId: p.id })} target="_blank" rel="noreferrer">In / Tải PDF</a></td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={5} className="muted center" style={{ padding: 24 }}>Không tìm thấy đối tác phù hợp.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={6} className="muted center" style={{ padding: 24 }}>Không tìm thấy đối tác phù hợp.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -471,12 +479,14 @@ function Statements({ refreshKey, onOpenStatement, onNewStatement }) {
             <option value="">Tất cả trạng thái</option>
             {SSTATUS.map((s, i) => <option key={i} value={i}>{s}</option>)}
           </select>
+          <a className="btn ghost sm" href={api.exportExcelUrl()}>Xuất Excel (.xlsx)</a>
+          <a className="btn ghost sm" href={api.exportPdfUrl()} target="_blank" rel="noreferrer">In / Tải PDF</a>
           <button className="btn sm" onClick={onNewStatement}><Icon.Plus /> Lập bảng đối soát</button>
         </div>
       </div>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Số bảng</th><th>Đối tác</th><th>Kỳ đối soát</th><th className="right">Đầu kỳ</th><th className="right">Nợ</th><th className="right">Có</th><th className="right">Cuối kỳ</th><th>Trạng thái</th></tr></thead>
+          <thead><tr><th>Số bảng</th><th>Đối tác</th><th>Kỳ đối soát</th><th className="right">Đầu kỳ</th><th className="right">Nợ</th><th className="right">Có</th><th className="right">Cuối kỳ</th><th>Trạng thái</th><th className="right">Biên bản</th></tr></thead>
           <tbody>
             {rows.map(s => (
               <tr key={s.id} className="clickable" onClick={() => onOpenStatement(s.id)}>
@@ -488,9 +498,10 @@ function Statements({ refreshKey, onOpenStatement, onNewStatement }) {
                 <td className="right tnum">{fmtMoney(s.totalCredit)}</td>
                 <td className="right tnum" style={{ fontWeight: 700 }}>{fmtMoney(s.closingBalance)}</td>
                 <td><Badge text={s.statusText} css={s.statusCss} /></td>
+                <td className="right" onClick={e => e.stopPropagation()}><a className="btn xs ghost" href={api.exportPdfUrl({ statementId: s.id })} target="_blank" rel="noreferrer">In / Tải PDF</a></td>
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={8} className="muted center" style={{ padding: 24 }}>Chưa có bảng đối soát nào.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={9} className="muted center" style={{ padding: 24 }}>Chưa có bảng đối soát nào.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -577,6 +588,8 @@ function Layout({ children }) {
           <div className="vc-subbar">
             <div className="breadcrumb"><span>{activeModule.label}</span><span>/</span><strong>{allCommands.find(c => c.to === location.pathname)?.label || activeModule.label}</strong></div>
             <div className="row">
+              <a className="btn ghost sm" href={api.exportExcelUrl()}>Xuất Excel (.xlsx)</a>
+              <a className="btn ghost sm" href={api.exportPdfUrl()} target="_blank" rel="noreferrer">In / Tải PDF</a>
               <button className="btn ghost sm" onClick={() => children.onTrigger('newPartner')}>+ Thêm đối tác</button>
               <button className="btn sm" onClick={() => children.onTrigger('newStatement')}><Icon.Plus /> Lập bảng đối soát</button>
             </div>
