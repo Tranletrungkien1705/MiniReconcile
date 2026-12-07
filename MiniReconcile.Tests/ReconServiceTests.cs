@@ -115,4 +115,17 @@ public class ReconServiceTests
             Assert.Equal(StatementStatus.Closed, (await svc.GetStatementAsync(sid))!.Status);
         }
     }
+
+    [Fact]
+    public async Task Seeder_IsIdempotent_AndSeedsPartnersLedgerStatements()
+    {
+        var (db, _, conn) = NewSvc(); using (conn)
+        {
+            await Seeder.SeedAsync(db);
+            await Seeder.SeedAsync(db); // idempotent check
+            Assert.Equal(13, await db.Partners.CountAsync());
+            Assert.Equal(34, await db.Ledger.CountAsync());
+            Assert.Equal(8, await db.Statements.CountAsync());
+        }
+    }
 }
