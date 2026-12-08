@@ -151,6 +151,12 @@ export function ThreeWayPage({ refreshKey }) {
           </div>
         </div>
 
+        <div className="flash ok" style={{ marginBottom: 12, background: '#f8fafc', borderColor: '#c7d2fe', color: '#1e1b4b' }}>
+          <span>
+            <strong>Nguyên tắc Khớp 3 Chiều:</strong> (1) Tiền về Sao kê Ngân hàng <strong>112</strong> ↔ (2) Net Payout từ <strong>Sàn TMĐT / NVC COD</strong> (GMV − Phí sàn − Thuế) ↔ (3) Công nợ ghi nhận trên <strong>Sổ cái 131/331</strong>. Sai lệch ≤ Ngưỡng dung sai tự hạch toán phí 6425; vượt ngưỡng tự mở Ticket Tranh chấp.
+          </span>
+        </div>
+
         <div className="filter-bar">
           <div className="f-item" style={{ maxWidth: 260 }}>
             <label>Quy tắc dung sai áp dụng</label>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtDate, fmtDateTime, fmtMoney } from '../api'
 import { Badge, Field, Flash, Icon, Modal, Pager } from '../components/Ui'
 
@@ -408,7 +408,12 @@ export function PortalConfirmPage() {
 }
 
 export function ChannelsLogisticsMasterPage({ refreshKey }) {
-  const [tab, setTab] = useState('bank')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [tab, setTab] = useState(searchParams.get('tab') || 'bank')
+  useEffect(() => {
+    const t = searchParams.get('tab')
+    if (t && ['bank', 'mkt', 'cod'].includes(t)) setTab(t)
+  }, [searchParams])
   const [data, setData] = useState({ items: [], page: 1, pageSize: 15, totalCount: 0, totalPages: 1 })
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
@@ -605,7 +610,12 @@ export function ChannelsLogisticsMasterPage({ refreshKey }) {
 }
 
 export function TermsReasonsPeriodsAuditPage({ refreshKey }) {
-  const [tab, setTab] = useState('periods')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [tab, setTab] = useState(searchParams.get('tab') || 'periods')
+  useEffect(() => {
+    const t = searchParams.get('tab')
+    if (t && ['periods', 'terms', 'reasons', 'audit'].includes(t)) setTab(t)
+  }, [searchParams])
   const [data, setData] = useState({ items: [], page: 1, pageSize: 15, totalCount: 0, totalPages: 1 })
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)

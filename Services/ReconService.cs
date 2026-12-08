@@ -121,6 +121,7 @@ public interface IReconService
     Task<(bool ok, string msg)> DeleteOrgAsync(Guid id);
     Task<(bool ok, string msg, Org? org)> RotateOrgKeyAsync(Guid id);
     Task<object> GetReconBiAsync();
+    Task<object> GetWorkflowSummaryAsync();
 }
 
 public class ReconService(AppDbContext db) : IReconService
@@ -1442,6 +1443,58 @@ public class ReconService(AppDbContext db) : IReconService
             tt48Tiers = aging.Tt48Tiers,
             discrepancyByChannel,
             disputePipeline
+        };
+    }
+
+    public async Task<object> GetWorkflowSummaryAsync()
+    {
+        var partnersCount = await db.Partners.CountAsync();
+        var bankAccountsCount = await db.BankAccounts.CountAsync();
+        var channelsCount = await db.MarketplaceChannels.CountAsync() + await db.ShippingCarriers.CountAsync();
+        var importBatchesCount = await db.ImportBatches.CountAsync();
+
+        var bank = await db.BankStatementLines.ToListAsync();
+        var plat = await db.PlatformCodLines.ToListAsync();
+        var ledger = await db.Ledger.ToListAsync();
+
+        static bool IsMatched(ThreeWayMatchStatus s) =>
+            s is ThreeWayMatchStatus.AutoMatched or ThreeWayMatchStatus.MatchedWithTolerance or ThreeWayMatchStatus.ManualMatched;
+
+        int totalThreeWay = bank.Count + plat.Count + ledger.Count;
+        int matchedThreeWay = bank.Count(b => IsMatched(b.MatchStatus))
+                            + plat.Count(p => IsMatched(p.MatchStatus))
+                            + ledger.Count(l => IsMatched(l.MatchStatus));
+        int unmatchedThreeWay = bank.Count(b => b.MatchStatus == ThreeWayMatchStatus.Unmatched)
+                              + plat.Count(p => p.MatchStatus == ThreeWayMatchStatus.Unmatched)
+                              + ledger.Count(l => l.MatchStatus == ThreeWayMatchStatus.Unmatched);
+        double matchRatePct = totalThreeWay > 0 ? Math.Round(matchedThreeWay * 100.0 / totalThreeWay, 1) : 100.0;
+
+        var openDisputes = await db.DisputeTickets
+            .Where(d => d.Status != DisputeStatus.Resolved && d.Status != DisputeStatus.WriteOff)
+            .ToListAsync();
+
+        var pendingStatements = await db.Statements.CountAsync(s => s.Status == StatementStatus.Draft || s.Status == StatementStatus.Sent || s.Status == StatementStatus.Disputed);
+        var pendingNetting = await db.NettingBatches.CountAsync(n => n.Status != "Approved" && n.Status != "Executed");
+        var aging = await GetAgingReportAsync(DateTime.Today);
+        var overduePartners = aging.ArRows.Count(r => r.OverdueTotal > 0);
+
+        return new
+        {
+            partnersCount,
+            bankAccountsCount,
+            channelsCount,
+            importBatchesCount,
+            totalSourceLines = bank.Count + plat.Count,
+            totalThreeWayLines = totalThreeWay,
+            matchedThreeWayLines = matchedThreeWay,
+            unmatchedThreeWayLines = unmatchedThreeWay,
+            matchRatePct,
+            openDisputesCount = openDisputes.Count,
+            unresolvedVarianceVnd = openDisputes.Sum(d => Math.Abs(d.DiscrepancyAmount)),
+            pendingStatementsCount = pendingStatements,
+            pendingNettingCount = pendingNetting,
+            overduePartnersCount = overduePartners,
+            tt48ProvisionTotal = aging.ArSummary.Tt48ProvisionTotal
         };
     }
 }

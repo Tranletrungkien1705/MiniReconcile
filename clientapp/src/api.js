@@ -56,6 +56,7 @@ const qs = (obj) => {
 
 export const api = {
   dashboard: () => req('/dashboard'),
+  workflowSummary: () => req('/workflow-summary'),
 
   // Partners & Ledger
   partners: (p) => req(typeof p === 'string' ? `/partners${p ? `?q=${encodeURIComponent(p)}` : ''}` : `/partners${qs(p)}`),

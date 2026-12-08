@@ -43,6 +43,10 @@ public class ApiV1Controller : ControllerBase
         return Ok(dto);
     }
 
+    [HttpGet("workflow-summary")]
+    public async Task<IActionResult> WorkflowSummary()
+        => Ok(await svc.GetWorkflowSummaryAsync());
+
     // ── Partners & Ledger CRUD ──────────────────────────────────────────────
     [HttpGet("partners")]
     public async Task<IActionResult> Partners(

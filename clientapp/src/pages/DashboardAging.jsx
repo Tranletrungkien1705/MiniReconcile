@@ -1,26 +1,115 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, fmtDate, fmtMoney } from '../api'
 import { AgingBars, Badge, Drawer, Flash, Icon, Pager } from '../components/Ui'
+import { VinaWorkflowMap } from '../vinacore-ui/components/VinaWorkflowMap'
 
 export function Dashboard({ refreshKey, onOpenPartner, onNewStatement }) {
   const nav = useNavigate()
   const [d, setD] = useState(null)
   const [bi, setBi] = useState(null)
+  const [wf, setWf] = useState(null)
   const [err, setErr] = useState(null)
 
   useEffect(() => {
-    Promise.all([api.dashboard(), api.reconBi()])
-      .then(([r1, r2]) => { setD(r1.data); setBi(r2.data); setErr(null) })
+    Promise.all([api.dashboard(), api.reconBi(), api.workflowSummary().catch(() => ({ data: null }))])
+      .then(([r1, r2, r3]) => { setD(r1.data); setBi(r2.data); setWf(r3?.data || null); setErr(null) })
       .catch(e => setErr(e.message))
   }, [refreshKey])
+
+  const s = bi?.summary
+  const workflowSteps = useMemo(() => {
+    const unmatched = wf?.unmatchedThreeWayLines ?? ((s?.totalThreeWayLines || 0) - (s?.matchedThreeWayLines || 0))
+    const openDisputes = wf?.openDisputesCount ?? s?.openDisputeCount ?? 0
+    const pendingNetAndStmt = (wf?.pendingStatementsCount ?? d?.pendingStatements ?? 0) + (wf?.pendingNettingCount ?? 0)
+    return [
+      {
+        id: 'b1', stepNo: 1, phase: 'input',
+        title: 'Danh bạ Đối tác, TK 112 & Sàn TMĐT',
+        subtitle: 'Chuẩn hóa đối tác 131/331, tài khoản NH 112, gian hàng Shopee/TikTok & 3PL COD.',
+        role: 'Kế toán',
+        count: wf ? `${wf.partnersCount} ĐT · ${wf.bankAccountsCount} NH` : (d?.partnerCount ?? '—'),
+        to: '/partners'
+      },
+      {
+        id: 'b2', stepNo: 2, phase: 'input',
+        title: 'Nạp Sao kê Ngân hàng & File Sàn/COD',
+        subtitle: 'Import sao kê NH 112, quyết toán sàn & đối soát COD (chống trùng SHA-256).',
+        role: 'Kế toán',
+        count: wf ? wf.importBatchesCount : '—',
+        countLabel: 'lô nạp',
+        to: '/imports'
+      },
+      {
+        id: 'b3', stepNo: 3, phase: 'process',
+        title: 'Khớp lệnh Tự động 3 Chiều & Dung sai',
+        subtitle: 'Engine tự động khớp Bank 112 ↔ Sàn/COD ↔ Sổ cái 131 theo quy tắc dung sai.',
+        role: 'Hệ thống',
+        count: `${wf?.matchRatePct ?? s?.matchRatePct ?? 0}%`,
+        countLabel: unmatched > 0 ? `(${unmatched} chưa khớp)` : 'khớp',
+        pendingCount: unmatched > 0 ? unmatched : undefined,
+        status: unmatched > 0 ? 'warn' : 'ok',
+        to: '/three-way'
+      },
+      {
+        id: 'b4', stepNo: 4, phase: 'approve',
+        title: 'Xử lý Ngoại lệ Tiền treo & Lệch phí',
+        subtitle: 'Điều tra sai lệch tiền treo 3388, lệch phí vận chuyển/sàn & duyệt Write-Off.',
+        role: 'Kế toán',
+        count: openDisputes,
+        countLabel: openDisputes > 0 ? 'ticket mở' : 'sạch lệch',
+        pendingCount: openDisputes,
+        status: openDisputes > 0 ? 'danger' : 'ok',
+        to: '/disputes'
+      },
+      {
+        id: 'b5', stepNo: 5, phase: 'process',
+        title: 'Cấn trừ Công nợ Netting & Cổng OTP',
+        subtitle: 'Bù trừ 131 ↔ 331 cùng đối tác và gửi Portal OTP 6 số cho đối tác xác nhận.',
+        role: 'Đối tác',
+        count: pendingNetAndStmt,
+        countLabel: 'phiếu chờ',
+        pendingCount: pendingNetAndStmt > 0 ? pendingNetAndStmt : undefined,
+        status: pendingNetAndStmt > 0 ? 'warn' : 'ok',
+        to: '/ar/netting'
+      },
+      {
+        id: 'b6', stepNo: 6, phase: 'finance',
+        title: 'Trích lập Dự phòng Nợ TT48',
+        subtitle: 'Tính tuổi nợ FIFO 5 nhóm quá hạn và dự phòng nợ khó đòi TK 2293 (0–100%).',
+        role: 'Kế toán trưởng',
+        count: wf?.overduePartnersCount ?? d?.overdueCount ?? 0,
+        countLabel: 'ĐT quá hạn',
+        pendingCount: (wf?.overduePartnersCount ?? d?.overdueCount ?? 0) > 0 ? (wf?.overduePartnersCount ?? d?.overdueCount) : undefined,
+        status: (wf?.overduePartnersCount ?? d?.overdueCount ?? 0) > 0 ? 'warn' : 'ok',
+        to: '/aging'
+      },
+      {
+        id: 'b7', stepNo: 7, phase: 'done',
+        title: 'Tuổi nợ AR/AP & Thác nước Quyết toán',
+        subtitle: 'Giám sát DSO/CEI, rò rỉ phí sàn 7 lớp, cầu Bank 112 & báo cáo tổng hợp CFO.',
+        role: 'Giám đốc TC',
+        count: `${s?.matchedThreeWayLines ?? 0}/${s?.totalThreeWayLines ?? 0}`,
+        countLabel: 'đã đối soát',
+        status: 'ok',
+        to: '/reports'
+      }
+    ]
+  }, [wf, s, d])
 
   if (err) return <Flash msg={{ ok: false, text: err }} />
   if (!d) return <div className="card"><p className="muted">Đang tải dữ liệu điều hành...</p></div>
 
-  const s = bi?.summary
   return (
     <>
+      <VinaWorkflowMap
+        title="Luồng Đối soát 3 Chiều & Công nợ AR/AP 7 Bước (Bank 112 ↔ Sàn/COD ↔ ERP)"
+        subtitle="Từ chuẩn hóa đối tác & nạp sao kê → khớp lệnh 3 chiều → xử lý tiền treo → Netting OTP → dự phòng TT48 → thác nước quyết toán CFO."
+        steps={workflowSteps}
+        activeStepId={(s?.openDisputeCount || 0) > 0 ? 'b4' : 'b3'}
+        onSelectStep={(step) => step?.to && nav(step.to)}
+      />
+
       <div className="kpi-grid">
         <div className="kpi">
           <div className="kpi-top"><span className="kpi-label">Tổng phải thu (AR)</span><span className="kpi-icon"><Icon name="brand" size={16} /></span></div>
@@ -86,6 +175,38 @@ export function Dashboard({ refreshKey, onOpenPartner, onNewStatement }) {
                 {d.top.length === 0 && <tr><td colSpan={3} className="muted center" style={{ padding: 20 }}>Chưa có dư nợ phát sinh.</td></tr>}
               </tbody>
             </table>
+          </div>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <h2 className="card-title">Bản đồ Sẵn sàng Đối soát &amp; Thác nước Tiền treo (3-Way Readiness)</h2>
+            <div className="muted">Tình trạng khớp lệnh Bank 112 ↔ Sàn/COD ↔ Sổ cái 131/331, công nợ bù trừ và trích lập TT48/2019</div>
+          </div>
+          <button type="button" className="btn ghost sm" onClick={() => nav('/reports')}>Xem Waterfall BI →</button>
+        </div>
+        <div className="kpi-grid" style={{ marginBottom: 0 }}>
+          <div className="kpi clickable" style={{ cursor: 'pointer' }} onClick={() => nav('/imports')}>
+            <div className="kpi-top"><span className="kpi-label">B2 · Lô Sao kê Đa nguồn</span><span className="badge primary">SHA-256</span></div>
+            <div className="kpi-val">{wf?.importBatchesCount ?? 0}</div>
+            <div className="kpi-sub"><span>{wf?.totalSourceLines ?? 0} dòng NH/Sàn/COD</span><span className="badge info">Nạp file →</span></div>
+          </div>
+          <div className="kpi clickable" style={{ cursor: 'pointer' }} onClick={() => nav('/three-way')}>
+            <div className="kpi-top"><span className="kpi-label">B3 · Chưa khớp 3 chiều</span><span className={`badge ${(wf?.unmatchedThreeWayLines || 0) > 0 ? 'warning' : 'success'}`}>3-Way</span></div>
+            <div className="kpi-val">{wf?.unmatchedThreeWayLines ?? 0}</div>
+            <div className="kpi-sub"><span>Tỷ lệ khớp {s?.matchRatePct ?? 0}%</span><span className="delta-up">Auto-Match →</span></div>
+          </div>
+          <div className="kpi clickable" style={{ cursor: 'pointer' }} onClick={() => nav('/disputes')}>
+            <div className="kpi-top"><span className="kpi-label">B4 · Tiền treo &amp; Lệch mở</span><span className={`badge ${(s?.openDisputeCount || 0) > 0 ? 'danger' : 'success'}`}>SLA</span></div>
+            <div className="kpi-val" style={{ color: (s?.openDisputeCount || 0) > 0 ? 'var(--err)' : 'var(--ok)' }}>{s?.openDisputeCount ?? 0}</div>
+            <div className="kpi-sub"><span>Giá trị: {fmtMoney(s?.unresolvedDiscrepancyValue)}</span><span className="delta-warn">Xử lý →</span></div>
+          </div>
+          <div className="kpi clickable" style={{ cursor: 'pointer' }} onClick={() => nav('/ar/netting')}>
+            <div className="kpi-top"><span className="kpi-label">B5–B6 · Netting &amp; TT48</span><span className="badge warning">131↔331</span></div>
+            <div className="kpi-val">{fmtMoney(s?.tt48ProvisionTotal)}</div>
+            <div className="kpi-sub"><span>{wf?.pendingNettingCount ?? 0} lệnh Netting chờ duyệt</span><span className="badge primary">Cấn trừ →</span></div>
           </div>
         </div>
       </div>

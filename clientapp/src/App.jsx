@@ -12,41 +12,41 @@ import { ImportBatchesPage, NettingBatchesPage, PortalConfirmPage, ChannelsLogis
 
 const MODULES = [
   {
-    key: 'overview', label: 'Tổng quan & BI', icon: 'dash', path: '/',
-    match: (p) => p === '/' || p.startsWith('/reports'),
+    key: 'intake', label: '1. Danh bạ & Nạp Sao kê', icon: 'file', path: '/',
+    match: (p) => p === '/' || p.startsWith('/partners') || p.startsWith('/masters/channels') || p.startsWith('/imports'),
     subs: [
-      { to: '/', label: 'Điều hành công nợ', icon: 'dash', end: true, group: 'Điều hành & BI' },
-      { to: '/reports', label: 'DSO / Waterfall / Recon BI', icon: 'bar', group: 'Điều hành & BI' }
+      { to: '/', label: 'Điều hành & Luồng 7 Bước', icon: 'dash', end: true, group: '1. Đầu vào & Danh bạ (B1–B2)' },
+      { to: '/partners', label: 'Đối tác Công nợ & Sổ cái', icon: 'users', group: '1. Đầu vào & Danh bạ (B1–B2)' },
+      { to: '/masters/channels', label: 'Ngân hàng 112 / Sàn / COD', icon: 'bar', group: '1. Đầu vào & Danh bạ (B1–B2)' },
+      { to: '/imports', label: 'Import Sao kê (SHA-256)', icon: 'file', group: '1. Đầu vào & Danh bạ (B1–B2)' }
     ]
   },
   {
-    key: 'threeway', label: 'Đối soát 3 Chiều', icon: 'threeway', path: '/three-way',
-    match: (p) => p.startsWith('/three-way') || p.startsWith('/disputes') || p.startsWith('/imports'),
+    key: 'threeway', label: '2. Khớp 3 Chiều & Ngoại lệ', icon: 'threeway', path: '/three-way',
+    match: (p) => p.startsWith('/three-way') || p.startsWith('/disputes') || p.startsWith('/masters/rules'),
     subs: [
-      { to: '/three-way', label: 'Bàn làm việc 3 Chiều', icon: 'threeway', group: 'Khớp lệnh & Ngoại lệ' },
-      { to: '/imports', label: 'Import Sao kê (SHA-256)', icon: 'file', group: 'Khớp lệnh & Ngoại lệ' },
-      { to: '/disputes', label: 'Tranh chấp & Write-Off', icon: 'dispute', group: 'Khớp lệnh & Ngoại lệ' }
+      { to: '/three-way', label: 'Bàn làm việc 3 Chiều', icon: 'threeway', group: '2. Khớp lệnh & Ngoại lệ (B3–B4)' },
+      { to: '/masters/rules', label: 'Ngưỡng dung sai (Rules)', icon: 'sliders', group: '2. Khớp lệnh & Ngoại lệ (B3–B4)' },
+      { to: '/disputes', label: 'Xử lý Tiền treo & Lệch phí', icon: 'dispute', group: '2. Khớp lệnh & Ngoại lệ (B3–B4)' }
     ]
   },
   {
-    key: 'debt', label: 'Công nợ AR/AP', icon: 'aging', path: '/aging',
-    match: (p) => p.toLowerCase().startsWith('/aging') || p.startsWith('/partners') || p.startsWith('/statements') || p.startsWith('/masters/partners') || p.startsWith('/ar/') || p.startsWith('/portal'),
+    key: 'netting', label: '3. Netting, Portal & TT48', icon: 'aging', path: '/ar/netting',
+    match: (p) => p.toLowerCase().startsWith('/aging') || p.startsWith('/statements') || p.startsWith('/ar/') || p.startsWith('/portal'),
     subs: [
-      { to: '/aging', label: 'Tuổi nợ AR/AP & TT48', icon: 'aging', group: 'Công nợ 131 / 331' },
-      { to: '/partners', label: 'Đối tác & Sổ cái', icon: 'users', group: 'Công nợ 131 / 331' },
-      { to: '/statements', label: 'Bảng đối soát định kỳ', icon: 'doc', group: 'Công nợ 131 / 331' },
-      { to: '/ar/netting', label: 'Bù trừ Công nợ 131↔331', icon: 'sliders', group: 'Công nợ 131 / 331' },
-      { to: '/portal/PORTAL-GP-202601', label: 'Portal Đối tác OTP', icon: 'doc', group: 'Công nợ 131 / 331' }
+      { to: '/statements', label: 'Bảng đối soát định kỳ', icon: 'doc', group: '3. Cấn trừ & Dự phòng (B5–B6)' },
+      { to: '/ar/netting', label: 'Bù trừ Công nợ 131↔331', icon: 'sliders', group: '3. Cấn trừ & Dự phòng (B5–B6)' },
+      { to: '/portal/PORTAL-GP-202601', label: 'Portal Đối tác OTP', icon: 'doc', group: '3. Cấn trừ & Dự phòng (B5–B6)' },
+      { to: '/aging', label: 'Tuổi nợ AR/AP & TT48', icon: 'aging', group: '3. Cấn trừ & Dự phòng (B5–B6)' }
     ]
   },
   {
-    key: 'masters', label: 'Master & Quản trị', icon: 'sliders', path: '/masters/channels',
-    match: (p) => p.startsWith('/masters/') && !p.startsWith('/masters/partners') || p === '/Org',
+    key: 'bi', label: '4. Thác nước & Quản trị', icon: 'bar', path: '/reports',
+    match: (p) => p.startsWith('/reports') || p.startsWith('/masters/periods') || p.startsWith('/masters/orgs') || p === '/Org',
     subs: [
-      { to: '/masters/channels', label: 'Ngân hàng 112 / Sàn / COD', icon: 'bar', group: 'Danh mục & Kiểm soát' },
-      { to: '/masters/rules', label: 'Ngưỡng dung sai (Rules)', icon: 'sliders', group: 'Danh mục & Kiểm soát' },
-      { to: '/masters/periods', label: 'Kỳ Khóa sổ, Điều khoản & Audit', icon: 'doc', group: 'Danh mục & Kiểm soát' },
-      { to: '/masters/orgs', label: 'Tổ chức / Multi-Tenant', icon: 'org', group: 'Danh mục & Kiểm soát' }
+      { to: '/reports', label: 'DSO / Waterfall / Recon BI', icon: 'bar', group: '4. Quyết toán & Kiểm soát (B7)' },
+      { to: '/masters/periods', label: 'Kỳ Khóa sổ, Điều khoản & Audit', icon: 'doc', group: '4. Quyết toán & Kiểm soát (B7)' },
+      { to: '/masters/orgs', label: 'Tổ chức / Multi-Tenant', icon: 'org', group: '4. Quyết toán & Kiểm soát (B7)' }
     ]
   }
 ]
@@ -358,13 +358,14 @@ export default function App() {
       <VinaCopilotDrawer
         botName="ReconcileCopilot"
         roleLabel="Kế toán công nợ & Đối soát 3PL"
+        providerLabel="Gemini 3.5 Flash"
         suggestedPrompts={[
           'Tổng hợp tuổi nợ AR/AP quá hạn và dự phòng TT48',
           'Danh sách tranh chấp và sai lệch đang mở',
           'Kiểm tra hạn mức tín dụng đối tác',
           'Chạy đối soát 3 chiều tự động ngay'
         ]}
-        welcomeMessage="Xin chào! Tôi là ReconcileCopilot — trợ lý AI Đối soát 3 Chiều & Công nợ AR/AP TT48. Tôi có thể kiểm tra tuổi nợ quá hạn, danh sách tranh chấp, hạn mức tín dụng đối tác hoặc chạy khớp lệnh 3 chiều (qua Thẻ Xác Nhận)."
+        welcomeMessage="Xin chào! Tôi là ReconcileCopilot (Gemini 3.5 Flash AI) — trợ lý Đối soát 3 Chiều & Công nợ AR/AP TT48 theo luồng 7 bước. Tôi có thể kiểm tra tuổi nợ quá hạn, danh sách tranh chấp, hạn mức tín dụng đối tác hoặc chạy khớp lệnh 3 chiều (qua Thẻ Xác Nhận)."
         onActionConfirmed={() => bump()}
       />
     </>

@@ -41,12 +41,13 @@ builder.Services.AddVinaCorePlatform(opts =>
 {
     opts.ConnectionString = usePostgres ? DbUtil.ToNpgsql(conn) : conn;
     opts.SystemCode = "MiniReconcile";
+    opts.GeminiModel = Environment.GetEnvironmentVariable("GEMINI_MODEL") ?? VinaGeminiOpenAiClient.DefaultGeminiModel;
     opts.ResolveActor = ReconcileCopilotHelper.ResolveActor;
     opts.Persona = new VinaCopilotPersona(
         BotName: "ReconcileCopilot",
         SystemCode: "MiniReconcile",
         RoleTitle: "Kế toán công nợ, Đối soát 3PL & Admin",
-        WelcomeMessage: "Xin chào! Tôi là ReconcileCopilot — trợ lý AI Đối soát 3 Chiều & Công nợ AR/AP TT48. Tôi có thể tổng hợp tuổi nợ quá hạn, liệt kê tranh chấp đang mở, kiểm tra hạn mức tín dụng đối tác hoặc chạy khớp lệnh 3 chiều (qua Thẻ Xác Nhận).",
+        WelcomeMessage: "Xin chào! Tôi là ReconcileCopilot (Gemini 3.5 Flash AI) — trợ lý Đối soát 3 Chiều & Công nợ AR/AP TT48 theo quy trình 7 bước. Tôi có thể tổng hợp tuổi nợ quá hạn, liệt kê tranh chấp đang mở, kiểm tra hạn mức tín dụng đối tác hoặc chạy khớp lệnh 3 chiều (qua Thẻ Xác Nhận).",
         SuggestedPrompts:
         [
             "Tổng hợp tuổi nợ AR/AP quá hạn và dự phòng TT48",
@@ -54,7 +55,7 @@ builder.Services.AddVinaCorePlatform(opts =>
             "Kiểm tra hạn mức tín dụng đối tác",
             "Chạy đối soát 3 chiều tự động ngay"
         ],
-        SystemInstruction: "Bạn là ReconcileCopilot — trợ lý AI nghiệp vụ Kế toán Công nợ & Đối soát 3PL (MiniReconcile). Luôn đọc tuổi nợ TT48, tranh chấp đối soát, hạn mức tín dụng đối tác và yêu cầu Thẻ Xác Nhận trước khi chạy đối soát 3 chiều.");
+        SystemInstruction: "Bạn là ReconcileCopilot — trợ lý AI nghiệp vụ Kế toán Công nợ & Đối soát 3PL (MiniReconcile) vận hành trên Gemini 3.5 Flash. Luôn đọc tuổi nợ TT48, tranh chấp đối soát, hạn mức tín dụng đối tác và yêu cầu Thẻ Xác Nhận trước khi chạy đối soát 3 chiều.");
 });
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
