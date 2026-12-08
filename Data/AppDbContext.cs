@@ -12,17 +12,29 @@ public class AppDbContext : DbContext
     public DbSet<Partner> Partners => Set<Partner>();
     public DbSet<LedgerEntry> Ledger => Set<LedgerEntry>();
     public DbSet<Statement> Statements => Set<Statement>();
+    public DbSet<BankStatementLine> BankStatementLines => Set<BankStatementLine>();
+    public DbSet<PlatformCodLine> PlatformCodLines => Set<PlatformCodLine>();
+    public DbSet<MatchingToleranceRule> MatchingToleranceRules => Set<MatchingToleranceRule>();
+    public DbSet<DisputeTicket> DisputeTickets => Set<DisputeTicket>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
         if (Database.IsNpgsql()) b.HasDefaultSchema("minirec");
-        b.Entity<Org>().HasIndex(x => x.ApiKey).IsUnique();
+
+        b.Entity<Org>(e =>
+        {
+            e.HasIndex(x => x.ApiKey).IsUnique();
+        });
+
         b.Entity<Partner>(e =>
         {
             e.HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
             e.Property(x => x.OpeningBalance).HasPrecision(18, 2);
+            e.Property(x => x.OpeningApBalance).HasPrecision(18, 2);
+            e.Property(x => x.CreditLimit).HasPrecision(18, 2);
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
+
         b.Entity<LedgerEntry>(e =>
         {
             e.Property(x => x.Amount).HasPrecision(18, 2);
@@ -31,6 +43,7 @@ public class AppDbContext : DbContext
             e.HasOne(x => x.Partner).WithMany(x => x.Entries).HasForeignKey(x => x.PartnerId);
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
+
         b.Entity<Statement>(e =>
         {
             e.HasIndex(x => new { x.OrgId, x.No }).IsUnique();
@@ -39,6 +52,43 @@ public class AppDbContext : DbContext
             e.Property(x => x.TotalCredit).HasPrecision(18, 2);
             e.Property(x => x.ClosingBalance).HasPrecision(18, 2);
             e.HasOne(x => x.Partner).WithMany().HasForeignKey(x => x.PartnerId);
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+
+        b.Entity<BankStatementLine>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.BankRefNo });
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.Property(x => x.VarianceAmount).HasPrecision(18, 2);
+            e.HasOne(x => x.Partner).WithMany().HasForeignKey(x => x.PartnerId).OnDelete(DeleteBehavior.SetNull);
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+
+        b.Entity<PlatformCodLine>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.PlatformCode, x.OrderCode });
+            e.Property(x => x.GrossAmount).HasPrecision(18, 2);
+            e.Property(x => x.PlatformFee).HasPrecision(18, 2);
+            e.Property(x => x.TaxWithheld).HasPrecision(18, 2);
+            e.Property(x => x.NetPayoutAmount).HasPrecision(18, 2);
+            e.Property(x => x.VarianceAmount).HasPrecision(18, 2);
+            e.HasOne(x => x.Partner).WithMany().HasForeignKey(x => x.PartnerId).OnDelete(DeleteBehavior.SetNull);
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+
+        b.Entity<MatchingToleranceRule>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.Code }).IsUnique();
+            e.Property(x => x.MaxAmountToleranceVnd).HasPrecision(18, 2);
+            e.Property(x => x.MaxPctTolerance).HasPrecision(6, 2);
+            e.HasQueryFilter(x => x.OrgId == _orgId);
+        });
+
+        b.Entity<DisputeTicket>(e =>
+        {
+            e.HasIndex(x => new { x.OrgId, x.TicketNo }).IsUnique();
+            e.Property(x => x.DiscrepancyAmount).HasPrecision(18, 2);
+            e.HasOne(x => x.Partner).WithMany().HasForeignKey(x => x.PartnerId).OnDelete(DeleteBehavior.SetNull);
             e.HasQueryFilter(x => x.OrgId == _orgId);
         });
     }
