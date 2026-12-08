@@ -1,19 +1,24 @@
 import React, { useEffect, useState } from 'react'
-import { api, fmtMoney } from '../api'
+import { api, fmtDate, fmtMoney } from '../api'
 import { Badge, Field, Flash, Icon, Modal, Pager } from '../components/Ui'
 
 export function ReconBiPage({ refreshKey }) {
   const [bi, setBi] = useState(null)
+  const [dsoBi, setDsoBi] = useState(null)
   const [msg, setMsg] = useState(null)
 
   useEffect(() => {
-    api.reconBi().then(r => setBi(r.data)).catch(e => setMsg({ ok: false, text: e.message }))
+    Promise.all([api.reconBi(), api.dsoLeakageBi()])
+      .then(([r1, r2]) => { setBi(r1.data); setDsoBi(r2.data) })
+      .catch(e => setMsg({ ok: false, text: e.message }))
   }, [refreshKey])
 
   if (msg && !bi) return <Flash msg={msg} />
   if (!bi) return <div className="card"><p className="muted">Đang tổng hợp báo cáo Reconciliation BI...</p></div>
 
   const s = bi.summary
+  const ds = dsoBi?.summary
+  const br = dsoBi?.bankReconBridge112
   const pct = Math.min(100, Math.max(0, s.matchRatePct || 0))
   const r = 46
   const circ = 2 * Math.PI * r
@@ -27,35 +32,37 @@ export function ReconBiPage({ refreshKey }) {
       <div className="card">
         <div className="card-header">
           <div>
-            <h1 className="card-title">Báo cáo Reconciliation BI — Đối soát 3 Chiều, Phơi nhiễm AR/AP &amp; SLA</h1>
-            <div className="muted">Phân tích tỷ lệ khớp lệnh đa kênh, rủi ro tuổi nợ TT48 và hiệu quả thu hồi chênh lệch</div>
+            <h1 className="card-title">Báo cáo Reconciliation BI — Đối soát 3 Chiều, DSO/CEI &amp; Rò rỉ Doanh thu</h1>
+            <div className="muted">Phân tích STP Auto-Match đa kênh, Waterfall 7 lớp Sàn TMĐT, COD SLA, Cầu Bank 112 &amp; Dự báo dòng tiền 90 ngày</div>
           </div>
           <div className="row">
             <button type="button" className="btn ghost sm" onClick={() => api.exportBiExcel().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="file" size={14} /> Xuất BI Excel (.xlsx)</button>
-            <button type="button" className="btn sm" onClick={() => api.exportBiPdf().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="printer" size={14} /> Xuất BI PDF</button>
+            <button type="button" className="btn ghost sm" onClick={() => api.exportBiPdf().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="printer" size={14} /> Xuất BI PDF</button>
+            <button type="button" className="btn ghost sm" onClick={() => api.exportLeakageBiExcel().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="file" size={14} /> DSO/Leakage Excel</button>
+            <button type="button" className="btn sm" onClick={() => api.exportLeakageBiPdf().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="printer" size={14} /> DSO/Leakage PDF</button>
           </div>
         </div>
 
         <div className="kpi-grid" style={{ marginBottom: 0 }}>
           <div className="kpi">
-            <div className="kpi-top"><span className="kpi-label">Match Rate 3 Chiều</span><span className="kpi-icon"><Icon name="threeway" size={16} /></span></div>
-            <div className="kpi-val" style={{ color: 'var(--brand)' }}>{s.matchRatePct}%</div>
-            <div className="kpi-sub"><span>{s.matchedThreeWayLines}/{s.totalThreeWayLines} chứng từ</span><span className="delta-up">Auto + Tol</span></div>
+            <div className="kpi-top"><span className="kpi-label">Match Rate / STP Auto</span><span className="kpi-icon"><Icon name="threeway" size={16} /></span></div>
+            <div className="kpi-val" style={{ color: 'var(--brand)' }}>{s.matchRatePct}% <span className="muted" style={{ fontSize: 13 }}>/ STP {ds?.stpRatePct ?? 0}%</span></div>
+            <div className="kpi-sub"><span>{s.matchedThreeWayLines}/{s.totalThreeWayLines} chứng từ</span><span className="delta-up">Value {ds?.matchValueRatePct ?? 0}%</span></div>
           </div>
           <div className="kpi">
-            <div className="kpi-top"><span className="kpi-label">Open AR / AP Exposure</span><span className="kpi-icon"><Icon name="aging" size={16} /></span></div>
-            <div className="kpi-val">{fmtMoney(s.netExposure)}</div>
-            <div className="kpi-sub"><span>AR: {fmtMoney(s.openArExposure)}</span><span>AP: {fmtMoney(s.openApExposure)}</span></div>
+            <div className="kpi-top"><span className="kpi-label">DSO &amp; Hiệu suất Thu (CEI)</span><span className="kpi-icon"><Icon name="aging" size={16} /></span></div>
+            <div className="kpi-val">{ds?.dsoDays ?? 0} ngày</div>
+            <div className="kpi-sub"><span>CEI: <strong>{ds?.ceiPct ?? 100}%</strong></span><span className="badge primary">Open {fmtMoney(s.netExposure)}</span></div>
           </div>
           <div className="kpi">
-            <div className="kpi-top"><span className="kpi-label">Giá trị lệch chưa xử lý</span><span className="kpi-icon"><Icon name="dispute" size={16} /></span></div>
-            <div className="kpi-val" style={{ color: 'var(--err)' }}>{fmtMoney(s.unresolvedDiscrepancyValue)}</div>
-            <div className="kpi-sub"><span>{s.openDisputeCount} ticket đang mở</span><span className="badge danger">Risk</span></div>
+            <div className="kpi-top"><span className="kpi-label">Tiền treo 3388 &amp; Rò rỉ Sàn/COD</span><span className="kpi-icon"><Icon name="dispute" size={16} /></span></div>
+            <div className="kpi-val" style={{ color: 'var(--err)' }}>{fmtMoney((ds?.unidentifiedCash3388Value || 0) + (ds?.totalLeakageValue || 0))}</div>
+            <div className="kpi-sub"><span>{ds?.unidentifiedCash3388Count ?? 0} món 3388 ({ds?.overdue3388Over48hCount ?? 0} &gt;48h)</span><span className="badge danger">Risk</span></div>
           </div>
           <div className="kpi">
-            <div className="kpi-top"><span className="kpi-label">Dispute SLA Resolution</span><span className="kpi-icon"><Icon name="bar" size={16} /></span></div>
+            <div className="kpi-top"><span className="kpi-label">Dispute SLA &amp; VAT ≥5tr</span><span className="kpi-icon"><Icon name="bar" size={16} /></span></div>
             <div className="kpi-val" style={{ color: 'var(--ok)' }}>{s.disputeSlaResolutionRatePct}%</div>
-            <div className="kpi-sub"><span>Đóng {s.disputeResolvedCount}/{s.disputeTotalCount}</span><span>TB: {s.avgResolutionHours}h</span></div>
+            <div className="kpi-sub"><span>VAT CK: {ds?.vatOver5MCompliantCount ?? 0}/{ds?.vatOver5MCount ?? 0}</span><span>TB: {s.avgResolutionHours}h</span></div>
           </div>
         </div>
       </div>
@@ -146,6 +153,118 @@ export function ReconBiPage({ refreshKey }) {
           </div>
         </div>
       </div>
+
+      {dsoBi && (
+        <>
+          <div className="card">
+            <div className="card-header">
+              <div>
+                <h2 className="card-title">Waterfall 7 Lớp Doanh thu Sàn TMĐT (GMV → Phí → Thuế NĐ117 → Thực về TK 112)</h2>
+                <div className="muted">Kiểm soát đối chiếu chênh lệch phí hoa hồng, thanh toán, PiShip &amp; thuế sàn giữ hộ NĐ 117/2025</div>
+              </div>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Sàn TMĐT</th><th className="right">Phiên</th><th className="right">GMV</th><th className="right">Voucher Shop</th><th className="right">Hoa hồng</th><th className="right">Phí TT</th><th className="right">Phí DV/PiShip</th><th className="right">Thuế NĐ117</th><th className="right">Net Kỳ vọng</th><th className="right">Thực về 112</th><th className="right">Rò rỉ phí</th></tr></thead>
+                <tbody>
+                  {(dsoBi.marketplaceWaterfall || []).map(w => (
+                    <tr key={w.channelCode}>
+                      <td><Badge text={w.channelCode} css="primary" /></td>
+                      <td className="right tnum">{w.orderCount}</td>
+                      <td className="right tnum">{fmtMoney(w.gmv)}</td>
+                      <td className="right tnum muted">{fmtMoney(w.sellerVoucher)}</td>
+                      <td className="right tnum">{fmtMoney(w.commissionFee)}</td>
+                      <td className="right tnum">{fmtMoney(w.paymentFee)}</td>
+                      <td className="right tnum">{fmtMoney(w.serviceFee)}</td>
+                      <td className="right tnum">{fmtMoney(w.withheldTaxNd117)}</td>
+                      <td className="right tnum" style={{ fontWeight: 700 }}>{fmtMoney(w.netExpected)}</td>
+                      <td className="right tnum" style={{ color: 'var(--ok)', fontWeight: 700 }}>{fmtMoney(w.realizedBank112)}</td>
+                      <td className="right tnum" style={{ color: w.leakageAmount > 0 ? 'var(--err)' : 'var(--ok)', fontWeight: 700 }}>{fmtMoney(w.leakageAmount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="charts-grid">
+            <div className="card">
+              <div className="card-header"><h2 className="card-title">Đối soát COD Đơn vị Vận chuyển &amp; SLA</h2></div>
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>NVC</th><th>SLA</th><th className="right">Net Kỳ vọng</th><th className="right">Đang giữ COD</th><th className="right">Quá SLA</th><th className="right">Tuân thủ</th></tr></thead>
+                  <tbody>
+                    {(dsoBi.codAudit || []).map(c => (
+                      <tr key={c.carrierCode}>
+                        <td className="mono" style={{ fontWeight: 700 }}>{c.carrierCode}</td>
+                        <td>T+{c.codSlaDays}</td>
+                        <td className="right tnum">{fmtMoney(c.netExpected)}</td>
+                        <td className="right tnum" style={{ fontWeight: 700 }}>{fmtMoney(c.inCustodyCod)}</td>
+                        <td className="right tnum">{c.overSlaCount > 0 ? <Badge text={`${c.overSlaCount} lô`} css="danger" /> : '0'}</td>
+                        <td className="right tnum" style={{ fontWeight: 700, color: c.slaCompliantPct >= 95 ? 'var(--ok)' : 'var(--warn)' }}>{c.slaCompliantPct}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {br && (
+              <div className="card">
+                <div className="card-header"><h2 className="card-title">Cầu Đối chiếu Ngân hàng 112 (Bank Reconciliation Bridge)</h2></div>
+                <div className="dl">
+                  <div className="dl-item"><span className="k">(A) Số dư cuối Sao kê NH</span><span className="v tnum">{fmtMoney(br.statementClosingA)}</span></div>
+                  <div className="dl-item"><span className="k">(B) Tiền đang chuyển / Chưa về 112</span><span className="v tnum" style={{ color: 'var(--info)' }}>+{fmtMoney(br.inTransitB)}</span></div>
+                  <div className="dl-item"><span className="k">(C) UNC đã xuất chưa trừ NH</span><span className="v tnum">-{fmtMoney(br.unpresentedC)}</span></div>
+                  <div className="dl-item"><span className="k">(D) Tiền treo 3388 chưa định danh</span><span className="v tnum" style={{ color: 'var(--warn)' }}>-{fmtMoney(br.suspense3388D)}</span></div>
+                  <div className="dl-item"><span className="k">(E) Số dư Sổ cái TK 112 ({br.formulaText})</span><span className="v tnum" style={{ color: 'var(--brand)', fontWeight: 800 }}>{fmtMoney(br.ledger112E)}</span></div>
+                  <div className="dl-item"><span className="k">Chênh lệch Cầu đối chiếu</span><span className="v tnum" style={{ color: br.bridgeGap === 0 ? 'var(--ok)' : 'var(--err)' }}>{fmtMoney(br.bridgeGap)}</span></div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="charts-grid">
+            <div className="card">
+              <div className="card-header"><h2 className="card-title">Dự báo Dòng tiền Ròng 90 Ngày (AR Inflow vs AP Outflow)</h2></div>
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Kỳ dự báo</th><th className="right">Phải thu dự kiến (AR)</th><th className="right">Phải trả đến hạn (AP)</th><th className="right">Dòng tiền Ròng</th></tr></thead>
+                  <tbody>
+                    {(dsoBi.cashForecast90Days || []).map(f => (
+                      <tr key={f.bucketLabel}>
+                        <td style={{ fontWeight: 600 }}>{f.bucketLabel}</td>
+                        <td className="right tnum" style={{ color: 'var(--ok)' }}>+{fmtMoney(f.expectedArInflow)}</td>
+                        <td className="right tnum" style={{ color: 'var(--err)' }}>-{fmtMoney(f.scheduledApOutflow)}</td>
+                        <td className="right tnum" style={{ fontWeight: 700, color: f.netCashFlow >= 0 ? 'var(--brand)' : 'var(--err)' }}>{fmtMoney(f.netCashFlow)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="card">
+              <div className="card-header"><h2 className="card-title">Kiểm soát Chứng từ Không dùng Tiền mặt ≥ 5 Triệu (NĐ 181/2025)</h2></div>
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Số CT</th><th>Đối tác</th><th className="right">Số tiền</th><th>Trạng thái Bank 112</th></tr></thead>
+                  <tbody>
+                    {(dsoBi.vatCompliance5M || []).slice(0, 8).map(v => (
+                      <tr key={v.ledgerId}>
+                        <td className="mono">{v.docNo}</td>
+                        <td className="cell-ellipsis" style={{ maxWidth: 160 }}>{v.partnerName}</td>
+                        <td className="right tnum" style={{ fontWeight: 700 }}>{fmtMoney(v.amount)}</td>
+                        <td><Badge text={v.matchedBank112 ? 'Đạt ĐK CK' : 'Chưa khớp 112'} css={v.matchedBank112 ? 'success' : 'danger'} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </>
   )
 }
@@ -156,6 +275,7 @@ export function ToleranceRulesPage() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(15)
   const [modal, setModal] = useState(null)
+  const [dryRun, setDryRun] = useState(null)
   const [msg, setMsg] = useState(null)
 
   const load = async (p = page, ps = pageSize) => {
@@ -163,6 +283,13 @@ export function ToleranceRulesPage() {
     setData(r.data)
   }
   useEffect(() => { load(page, pageSize) }, [page, pageSize])
+
+  const runDry = async (id) => {
+    try {
+      const r = await api.dryRunRule(id)
+      setDryRun(r.data)
+    } catch (e) { setMsg({ ok: false, text: e.message }) }
+  }
 
   const rows = data.items || []
   return (
@@ -172,9 +299,21 @@ export function ToleranceRulesPage() {
         <div className="card-header">
           <div>
             <h1 className="card-title">Quy tắc Ngưỡng Dung sai Khớp lệnh 3 Chiều (Tolerance Rules)</h1>
-            <div className="muted">Cấu hình sai số VND, tỷ lệ %, cửa sổ lệch ngày và tài khoản tự động hạch toán phí</div>
+            <div className="muted">Cấu hình sai số VND, tỷ lệ %, cửa sổ lệch ngày, chạy thử Dry-Run không ghi DB và tài khoản tự hạch toán phí</div>
           </div>
-          <button type="button" className="btn sm" onClick={() => setModal({ code: '', name: '', scope: 'All', priority: 1, maxAmountToleranceVnd: 5000, maxPctTolerance: 0.5, dateWindowDays: 3, autoWriteOffFeeDiff: true, glAccountCode: '6425', isActive: true })}><Icon name="plus" size={14} /> Thêm quy tắc</button>
+          <div className="row">
+            <button type="button" className="btn ghost sm" onClick={() => api.exportTableExcel({
+              title: 'Quy tac Dung sai', fileName: 'MiniReconcile-ToleranceRules.xlsx',
+              headers: ['Ưu tiên', 'Mã Rule', 'Tên quy tắc', 'Phạm vi', 'Dung sai VND', 'Dung sai %', 'Cửa sổ ngày', 'TK Phí'],
+              rows: rows.map(r => [r.priority, r.code, r.name, r.scope, r.maxAmountToleranceVnd, r.maxPctTolerance, r.dateWindowDays, r.glAccountCode])
+            })}><Icon name="file" size={14} /> Xuất Excel (.xlsx)</button>
+            <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf({
+              title: 'QUY TẮC NGƯỠNG DUNG SAI KHỚP LỆNH', fileName: 'MiniReconcile-ToleranceRules.pdf',
+              headers: ['Ưu tiên', 'Mã Rule', 'Tên quy tắc', 'Phạm vi', 'Dung sai VND', 'TK Phí'],
+              rows: rows.map(r => [`#${r.priority}`, r.code, r.name, r.scope, fmtMoney(r.maxAmountToleranceVnd), r.glAccountCode])
+            })}><Icon name="printer" size={14} /> In / Tải PDF</button>
+            <button type="button" className="btn sm" onClick={() => setModal({ code: '', name: '', scope: 'All', priority: 1, maxAmountToleranceVnd: 5000, maxPctTolerance: 0.5, dateWindowDays: 3, autoWriteOffFeeDiff: true, glAccountCode: '6425', isActive: true })}><Icon name="plus" size={14} /> Thêm quy tắc</button>
+          </div>
         </div>
 
         <div className="filter-bar">
@@ -202,6 +341,7 @@ export function ToleranceRulesPage() {
                   <td><Badge text={r.isActive ? 'Đang bật' : 'Tạm tắt'} css={r.isActive ? 'success' : 'secondary'} /></td>
                   <td className="right">
                     <div className="row" style={{ justifyContent: 'flex-end', gap: 4 }}>
+                      <button type="button" className="btn ghost xs" onClick={() => runDry(r.id)}>Dry-Run</button>
                       <button type="button" className="btn gray xs" onClick={() => setModal({ ...r })}><Icon name="edit" size={12} /></button>
                       <button type="button" className="btn gray xs" onClick={async () => { if (!confirm(`Xóa rule ${r.code}?`)) return; await api.deleteToleranceRule(r.id); load() }}><Icon name="trash" size={12} /></button>
                     </div>
@@ -214,6 +354,38 @@ export function ToleranceRulesPage() {
         <Pager page={data.page} pageSize={pageSize} totalCount={data.totalCount} totalPages={data.totalPages}
           onPage={setPage} onPageSize={ps => { setPageSize(ps); setPage(1) }} />
       </div>
+
+      {dryRun && (
+        <Modal title={`Kết quả Chạy thử (Dry-Run) Rule ${dryRun.ruleCode}`} wide onClose={() => setDryRun(null)} footer={
+          <button type="button" className="btn gray sm" onClick={() => setDryRun(null)}>Đóng Preview</button>
+        }>
+          <div className="dl" style={{ marginBottom: 12 }}>
+            <div className="dl-item"><span className="k">Ứng viên khớp</span><span className="v tnum">{dryRun.candidateCount} nhóm</span></div>
+            <div className="dl-item"><span className="k">Exact / Tol / Multi</span><span className="v tnum">{dryRun.exactCount} / {dryRun.withinToleranceCount} / {dryRun.multiMatchCount}</span></div>
+            <div className="dl-item"><span className="k">Vượt ngưỡng (Ticket)</span><span className="v tnum" style={{ color: 'var(--err)' }}>{dryRun.discrepancyCount}</span></div>
+            <div className="dl-item"><span className="k">Tổng giá trị khớp</span><span className="v tnum" style={{ color: 'var(--brand)' }}>{fmtMoney(dryRun.totalCandidateValue)}</span></div>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Phân loại</th><th>Kênh</th><th>Mã NH</th><th>Đơn Sàn/COD</th><th>Sổ cái</th><th className="right">Chênh lệch</th><th>Giải thích</th></tr></thead>
+              <tbody>
+                {(dryRun.candidates || []).map((c, idx) => (
+                  <tr key={idx}>
+                    <td><Badge text={c.matchType} css={c.matchType === 'Discrepancy' ? 'danger' : c.matchType === 'Exact' ? 'success' : 'info'} /></td>
+                    <td>{c.channel}</td>
+                    <td className="mono">{c.bankRefs}</td>
+                    <td className="mono">{c.platformOrderCode}</td>
+                    <td className="mono">{c.ledgerDocNo}</td>
+                    <td className="right tnum">{fmtMoney(c.variance)}</td>
+                    <td className="muted">{c.note}</td>
+                  </tr>
+                ))}
+                {(dryRun.candidates || []).length === 0 && <tr><td colSpan={7} className="muted center" style={{ padding: 16 }}>Không còn dòng Unmatched nào khớp theo bộ quy tắc này.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </Modal>
+      )}
 
       {modal && (
         <Modal title={modal.id ? `Sửa quy tắc ${modal.code}` : 'Thêm quy tắc dung sai mới'} onClose={() => setModal(null)} footer={
@@ -292,7 +464,17 @@ export function OrgsPage({ onSwitched }) {
         <div className="card-header">
           <h2 className="card-title">Danh sách Tổ chức &amp; Chuyển đổi Tenant</h2>
           <div className="row">
-            <input style={{ width: 220 }} placeholder="Tìm tên/mã tổ chức..." value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load(1, pageSize)} />
+            <button type="button" className="btn ghost sm" onClick={() => api.exportTableExcel({
+              title: 'Danh sach To chuc', fileName: 'MiniReconcile-Orgs.xlsx',
+              headers: ['Mã Org', 'Tên đơn vị', 'MST', 'Chế độ KT', 'Trạng thái'],
+              rows: (data.items || []).map(o => [o.code || 'HQ-HN', o.name, o.taxCode || '', o.accountingStandard, o.isActive ? 'Hoạt động' : 'Tạm khóa'])
+            })}><Icon name="file" size={14} /> Xuất Excel (.xlsx)</button>
+            <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf({
+              title: 'DANH SÁCH PHÁP NHÂN / MULTI-TENANT', fileName: 'MiniReconcile-Orgs.pdf',
+              headers: ['Mã Org', 'Tên đơn vị', 'MST', 'Chế độ KT'],
+              rows: (data.items || []).map(o => [o.code || 'HQ-HN', o.name, o.taxCode || '—', o.accountingStandard])
+            })}><Icon name="printer" size={14} /> In / Tải PDF</button>
+            <input style={{ width: 200 }} placeholder="Tìm tên/mã tổ chức..." value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load(1, pageSize)} />
             <button type="button" className="btn ghost sm" onClick={() => load(1, pageSize)}><Icon name="search" size={14} /></button>
           </div>
         </div>

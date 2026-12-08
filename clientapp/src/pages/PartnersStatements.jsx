@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api, fmtDate, fmtMoney, PARTNER_TYPES, SSTATUS } from '../api'
 import { AgingBars, Badge, Drawer, Field, Flash, Icon, Modal, Pager } from '../components/Ui'
 
@@ -187,8 +188,18 @@ export function PartnerDrawer({ id, onClose, onChanged, onOpenCreateStatement })
           <div className="row">
             <button type="button" className="btn ghost sm" onClick={() => api.exportExcel()}>Xuất Excel (.xlsx)</button>
             <button type="button" className="btn ghost sm" onClick={() => api.exportPdf({ partnerId: p.id })}>In / Tải PDF</button>
+            <button type="button" className="btn ghost sm" onClick={() => api.exportConfirmationLetterPdf({ partnerId: p.id })}>Thư Xác Nhận PDF</button>
           </div>
-          <button type="button" className="btn sm" onClick={() => onOpenCreateStatement(p.id)}>+ Lập bảng đối soát</button>
+          <div className="row">
+            <button type="button" className="btn ghost sm" onClick={async () => {
+              try {
+                const amt = Number(prompt(`Kiểm tra hạn mức cho đơn mới với ${p.code} (VND):`, '50000000')) || 0
+                const cr = await api.creditCheck(p.code, amt)
+                flash(cr.data.approved, cr.data.recommendation)
+              } catch (er) { flash(false, er.message) }
+            }}>Check Hạn mức</button>
+            <button type="button" className="btn sm" onClick={() => onOpenCreateStatement(p.id)}>+ Lập bảng đối soát</button>
+          </div>
         </>
       }
     >
@@ -211,17 +222,27 @@ export function PartnerDrawer({ id, onClose, onChanged, onOpenCreateStatement })
             {p.ledger.map(l => (
               <tr key={l.id}>
                 <td>{fmtDate(l.entryDate)}</td>
-                <td><span className="mono">{l.docNo || '—'}</span> {l.frozen && <Badge text="Đóng băng" css="primary" />}</td>
+                <td><span className="mono">{l.docNo || '—'}</span> {l.frozen && <Badge text="Đóng băng" css="primary" />} {l.isReversal && <Badge text="Bút toán đảo" css="warning" />}</td>
                 <td style={{ color: l.type === 0 ? 'var(--err)' : 'var(--ok)', fontWeight: 600 }}>{l.typeText} ({l.directionText})</td>
                 <td className="right tnum" style={{ fontWeight: 600 }}>{fmtMoney(l.amount)}</td>
                 <td>{fmtDate(l.dueDate)}</td>
                 <td className="right">
-                  {!l.frozen && (
-                    <div className="row" style={{ justifyContent: 'flex-end', gap: 3 }}>
-                      <button type="button" className="btn gray xs" title="Sửa" onClick={() => setEditEntry({ ...l, entryDate: String(l.entryDate).slice(0, 10), dueDate: l.dueDate ? String(l.dueDate).slice(0, 10) : '' })}><Icon name="edit" size={11} /></button>
-                      <button type="button" className="btn gray xs" title="Xóa" onClick={async () => { try { const r = await api.deleteEntry(l.id); flash(true, r.data.msg); load(); onChanged() } catch (er) { flash(false, er.message) } }}><Icon name="trash" size={11} /></button>
-                    </div>
-                  )}
+                  <div className="row" style={{ justifyContent: 'flex-end', gap: 3 }}>
+                    {!l.isReversal && (
+                      <button type="button" className="btn ghost xs" title="Đảo bút toán bất biến" onClick={async () => {
+                        const rsn = prompt(`Lý do đảo chứng từ ${l.docNo}:`, 'Điều chỉnh sai sót số liệu')
+                        if (rsn === null) return
+                        try { const r = await api.reverseLedger(l.id, { actor: 'chief_acc', reason: rsn }); flash(true, r.data.msg); load(); onChanged() }
+                        catch (er) { flash(false, er.message) }
+                      }}>Đảo</button>
+                    )}
+                    {!l.frozen && (
+                      <>
+                        <button type="button" className="btn gray xs" title="Sửa" onClick={() => setEditEntry({ ...l, entryDate: String(l.entryDate).slice(0, 10), dueDate: l.dueDate ? String(l.dueDate).slice(0, 10) : '' })}><Icon name="edit" size={11} /></button>
+                        <button type="button" className="btn gray xs" title="Xóa" onClick={async () => { try { const r = await api.deleteEntry(l.id); flash(true, r.data.msg); load(); onChanged() } catch (er) { flash(false, er.message) } }}><Icon name="trash" size={11} /></button>
+                      </>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -317,6 +338,7 @@ export function StatementsPage({ refreshKey, onOpenStatement, onNewStatement, on
                   <td className="right" onClick={e => e.stopPropagation()}>
                     <div className="row" style={{ justifyContent: 'flex-end', gap: 4 }}>
                       <button type="button" className="btn ghost xs" onClick={() => api.exportPdf({ statementId: s.id })}>PDF</button>
+                      <button type="button" className="btn ghost xs" title="Thư xác nhận số dư PDF" onClick={() => api.exportConfirmationLetterPdf({ statementId: s.id })}>Thư XN</button>
                       {s.status === 0 && (
                         <button type="button" className="btn gray xs" title="Xóa bảng Nháp" onClick={async () => {
                           if (!confirm(`Xóa bảng đối soát Nháp ${s.no}?`)) return
@@ -340,15 +362,24 @@ export function StatementsPage({ refreshKey, onOpenStatement, onNewStatement, on
 }
 
 export function StatementDrawer({ id, onClose, onChanged }) {
+  const nav = useNavigate()
   const [s, setS] = useState(null)
   const [msg, setMsg] = useState(null)
   const [note, setNote] = useState('')
+  const [portalTok, setPortalTok] = useState(null)
   const load = () => api.statement(id).then(r => setS(r.data))
   useEffect(() => { load() }, [id])
-  const flash = (ok, text) => { setMsg({ ok, text }); setTimeout(() => setMsg(null), 3500) }
+  const flash = (ok, text) => { setMsg({ ok, text }); setTimeout(() => setMsg(null), 4000) }
   const act = async (status, n) => {
     try {
       const r = await api.setStatus(id, status, n)
+      flash(true, r.data.msg); load(); onChanged()
+    } catch (e) { flash(false, e.message) }
+  }
+  const issueOtp = async () => {
+    try {
+      const r = await api.issuePortalToken(id, 'recon_ops')
+      setPortalTok(r.data.data)
       flash(true, r.data.msg); load(); onChanged()
     } catch (e) { flash(false, e.message) }
   }
@@ -367,6 +398,8 @@ export function StatementDrawer({ id, onClose, onChanged }) {
           <div className="row">
             <button type="button" className="btn ghost sm" onClick={() => api.exportExcel()}>Xuất Excel (.xlsx)</button>
             <button type="button" className="btn ghost sm" onClick={() => api.exportPdf({ statementId: s.id })}>In / Tải PDF</button>
+            <button type="button" className="btn ghost sm" onClick={() => api.exportConfirmationLetterPdf({ statementId: s.id })}>Thư Xác Nhận PDF</button>
+            <button type="button" className="btn ghost sm" onClick={issueOtp}>Cấp Link OTP Portal</button>
           </div>
           <div className="row">
             {s.status === 0 && <button type="button" className="btn sm" onClick={() => act(1)}>Gửi đối tác xác nhận</button>}
@@ -412,6 +445,12 @@ export function StatementDrawer({ id, onClose, onChanged }) {
       </div>
 
       {s.disputeNote && <div className="flash err">Ghi chú khiếu nại: {s.disputeNote}</div>}
+      {portalTok && (
+        <div className="flash ok" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <span>Link Portal: <strong className="mono">{portalTok.token}</strong> · OTP: <strong className="mono">{portalTok.otpCode}</strong></span>
+          <button type="button" className="btn sm" onClick={() => { onClose(); nav(portalTok.portalPath) }}>Mở Portal xác nhận</button>
+        </div>
+      )}
 
       <div className="section-h"><span>Chi tiết chứng từ đã đóng băng ({s.lines.length} dòng)</span></div>
       <div className="table-wrap">

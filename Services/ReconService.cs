@@ -835,14 +835,20 @@ public class ReconService(AppDbContext db) : IReconService
         async Task CreateTicketForMismatchAsync(string channel, string refDoc, int? partnerId, string? partnerCode, string? partnerName, decimal variance, string reasonCode, string title, int? bankId, int? platId, int? ledgerId, string desc)
         {
             if (!existingOpenRefs.Add(refDoc)) return;
-            var count = await db.DisputeTickets.CountAsync() + 1;
+            var count = await db.DisputeTickets.CountAsync() + 1 + ticketsCreated;
+            var tNo = $"DSP-{DateTime.Today:yyyyMM}-{count:D4}";
+            while (db.DisputeTickets.Local.Any(d => d.TicketNo == tNo) || await db.DisputeTickets.AnyAsync(d => d.TicketNo == tNo))
+            {
+                count++;
+                tNo = $"DSP-{DateTime.Today:yyyyMM}-{count:D4}";
+            }
             var logJson = JsonSerializer.Serialize(new[]
             {
                 new { at = DateTime.UtcNow, actor = "3-Way Matching Engine", action = "Tự động mở phiếu chênh lệch", fromStatus = (string?)null, toStatus = "Unmatched", note = desc }
             });
             db.DisputeTickets.Add(new DisputeTicket
             {
-                TicketNo = $"DSP-{DateTime.Today:yyyyMM}-{count:D4}",
+                TicketNo = tNo,
                 Title = title,
                 PartnerId = partnerId,
                 PartnerCode = partnerCode,

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { api, DISPUTE_STATUSES, fmtDate, fmtDateTime, fmtMoney } from '../api'
 import { Badge, Drawer, Field, Flash, Icon, Modal, Pager } from '../components/Ui'
+import { StatementImporterModal } from './Wave23EnterprisePages'
 
 function paginateSlice(arr, page, pageSize) {
   const totalCount = arr.length
@@ -23,6 +24,7 @@ export function ThreeWayPage({ refreshKey }) {
   const [msg, setMsg] = useState(null)
   const [bankModal, setBankModal] = useState(null)
   const [platModal, setPlatModal] = useState(null)
+  const [showImport, setShowImport] = useState(false)
   const [pick, setPick] = useState({ bankId: null, platId: null, ledgerId: null })
 
   const load = async () => {
@@ -38,7 +40,7 @@ export function ThreeWayPage({ refreshKey }) {
   const runAutoMatch = async () => {
     setRunning(true)
     try {
-      const r = await api.runThreeWay(selectedRuleId ? Number(selectedRuleId) : null)
+      const r = await api.smartRunThreeWay(selectedRuleId ? Number(selectedRuleId) : null)
       setRunResult(r.data)
       setMsg({
         ok: true,
@@ -138,10 +140,13 @@ export function ThreeWayPage({ refreshKey }) {
             <div className="muted">Tick chọn từng nguồn để khớp thủ công hoặc bấm Chạy Đối Soát Tự Động 3 Chiều theo bộ quy tắc dung sai</div>
           </div>
           <div className="row">
+            <button type="button" className="btn ghost sm" onClick={() => api.exportExcel().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="file" size={14} /> Xuất Excel</button>
+            <button type="button" className="btn ghost sm" onClick={() => api.exportPdf().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="printer" size={14} /> In / Tải PDF</button>
+            <button type="button" className="btn ghost sm" onClick={() => setShowImport(true)}><Icon name="plus" size={14} /> Import Sao kê CSV</button>
             <button type="button" className="btn ghost sm" onClick={() => setBankModal({ bankCode: 'VCB', accountNumber: '0011008899123', bankRefNo: '', parsedDocNo: '', description: '', amount: '', transactionDate: new Date().toISOString().slice(0, 10), partnerId: '' })}><Icon name="plus" size={14} /> Thêm Sao kê NH</button>
-            <button type="button" className="btn ghost sm" onClick={() => setPlatModal({ sourceType: 'Marketplace', platformCode: 'SHOPEE', orderCode: '', trackingNo: '', grossAmount: '', platformFee: 0, taxWithheld: 0, netPayoutAmount: '', bankRefNo: '', settlementDate: new Date().toISOString().slice(0, 10), partnerId: '' })}><Icon name="plus" size={14} /> Thêm Quyết toán Sàn/COD</button>
+            <button type="button" className="btn ghost sm" onClick={() => setPlatModal({ sourceType: 'Marketplace', platformCode: 'SHOPEE', orderCode: '', trackingNo: '', grossAmount: '', platformFee: 0, taxWithheld: 0, netPayoutAmount: '', bankRefNo: '', settlementDate: new Date().toISOString().slice(0, 10), partnerId: '' })}><Icon name="plus" size={14} /> Thêm Sàn/COD</button>
             <button type="button" className="btn sm" disabled={running} onClick={runAutoMatch}>
-              <Icon name="zap" size={14} /> {running ? 'Đang đối soát...' : 'Chạy Đối Soát Tự Động 3 Chiều'}
+              <Icon name="zap" size={14} /> {running ? 'Đang đối soát...' : 'Smart Auto-Match 3 Chiều'}
             </button>
           </div>
         </div>
@@ -343,6 +348,7 @@ export function ThreeWayPage({ refreshKey }) {
           </div>
         </Modal>
       )}
+      {showImport && <StatementImporterModal onClose={() => setShowImport(false)} onImported={res => { setMsg({ ok: true, text: `Đã import ${res.importedCount} dòng (${res.batch?.batchNo})` }); load() }} />}
     </>
   )
 }
@@ -358,6 +364,9 @@ export function DisputesPage({ refreshKey }) {
   const [modal, setModal] = useState(null)
   const [note, setNote] = useState('')
   const [glCode, setGlCode] = useState('6425')
+  const [woAmount, setWoAmount] = useState('')
+  const [makerId, setMakerId] = useState('recon_maker')
+  const [checkerId, setCheckerId] = useState('chief_acc')
   const [comment, setComment] = useState('')
   const [msg, setMsg] = useState(null)
 
@@ -375,7 +384,35 @@ export function DisputesPage({ refreshKey }) {
     const r = await api.dispute(id)
     setDrawer(r.data)
     setNote(r.data.resolutionNote || '')
-    setGlCode(r.data.writeOffGlCode || '6425')
+    setGlCode(r.data.proposedWriteOffGl || r.data.writeOffGlCode || '6425')
+    setWoAmount(String(r.data.proposedAmount || r.data.discrepancyAmount || ''))
+  }
+
+  const proposeWo = async () => {
+    try {
+      const r = await api.proposeWriteOff(drawer.id, { glCode, amount: Number(woAmount) || drawer.discrepancyAmount, note, makerId })
+      setMsg({ ok: true, text: r.data.msg })
+      setDrawer(r.data.ticket)
+      await load()
+    } catch (e) { setMsg({ ok: false, text: e.message }) }
+  }
+
+  const approveWo = async () => {
+    try {
+      const r = await api.approveWriteOff(drawer.id, { checkerId, note })
+      setMsg({ ok: true, text: r.data.msg })
+      setDrawer(r.data.ticket)
+      await load()
+    } catch (e) { setMsg({ ok: false, text: e.message }) }
+  }
+
+  const rejectWo = async () => {
+    try {
+      const r = await api.rejectWriteOff(drawer.id, { checkerId, note: note || 'Yêu cầu bổ sung chứng từ' })
+      setMsg({ ok: true, text: r.data.msg })
+      setDrawer(r.data.ticket)
+      await load()
+    } catch (e) { setMsg({ ok: false, text: e.message }) }
   }
 
   const transition = async (toStatus) => {
@@ -555,7 +592,7 @@ export function DisputesPage({ refreshKey }) {
             <div className="dl-item"><span className="k">Giá trị chênh lệch</span><span className="v tnum" style={{ color: 'var(--err)' }}>{fmtMoney(drawer.discrepancyAmount)}</span></div>
             <div className="dl-item"><span className="k">Mã lý do</span><span className="v mono">{drawer.reasonCode}</span></div>
             <div className="dl-item"><span className="k">Người phụ trách</span><span className="v">{drawer.assignedTo || 'Chưa phân công'}</span></div>
-            <div className="dl-item"><span className="k">TK Write-Off</span><span className="v mono">{drawer.writeOffGlCode || '—'}</span></div>
+            <div className="dl-item"><span className="k">Kiểm soát Write-Off</span><span className="v mono">{drawer.approvalStatus || 'None'} · {drawer.writeOffGlCode || drawer.proposedWriteOffGl || '—'}</span></div>
           </div>
 
           <div className="card" style={{ background: 'var(--surface-subtle)' }}>
@@ -563,7 +600,7 @@ export function DisputesPage({ refreshKey }) {
               <Field label="Ghi chú giải quyết / Phương án xử lý">
                 <input value={note} onChange={e => setNote(e.target.value)} placeholder="VD: Đã đối chiếu UNC, hạch toán phí ngân hàng..." />
               </Field>
-              <Field label="Tài khoản kế toán nếu Write-Off">
+              <Field label="Tài khoản kế toán Write-Off">
                 <select value={glCode} onChange={e => setGlCode(e.target.value)}>
                   <option value="6425">TK 6425 — Chi phí dịch vụ / phí NH</option>
                   <option value="6418">TK 6418 — Chi phí bán hàng / Sàn TMĐT</option>
@@ -571,7 +608,27 @@ export function DisputesPage({ refreshKey }) {
                   <option value="1381">TK 1381 — Tài sản thiếu chờ xử lý</option>
                 </select>
               </Field>
+              <Field label="Số tiền Write-Off (VND)">
+                <input type="number" value={woAmount} onChange={e => setWoAmount(e.target.value)} />
+              </Field>
+              <Field label="Maker (Đề xuất) / Checker (Duyệt)">
+                <div className="row" style={{ gap: 6 }}>
+                  <input value={makerId} onChange={e => setMakerId(e.target.value)} placeholder="Maker ID" style={{ width: '50%' }} />
+                  <input value={checkerId} onChange={e => setCheckerId(e.target.value)} placeholder="Checker ID" style={{ width: '50%' }} />
+                </div>
+              </Field>
             </div>
+            {drawer.status !== 3 && drawer.status !== 4 && (
+              <div className="row" style={{ marginTop: 10 }}>
+                <button type="button" className="btn ghost sm" onClick={proposeWo}>1. Đề xuất Write-Off (Maker)</button>
+                {drawer.approvalStatus === 'PendingChecker' && (
+                  <>
+                    <button type="button" className="btn success sm" onClick={approveWo}>2. Phê duyệt Write-Off (Checker ≠ {drawer.makerId})</button>
+                    <button type="button" className="btn danger sm" onClick={rejectWo}>Từ chối</button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="section-h"><span>Nhật ký xử lý &amp; Trao đổi ({parsedLogs.length})</span></div>
@@ -615,6 +672,7 @@ export function DisputesPage({ refreshKey }) {
           </div>
         </Modal>
       )}
+      {showImport && <StatementImporterModal onClose={() => setShowImport(false)} onImported={res => { setMsg({ ok: true, text: `Đã import ${res.importedCount} dòng (${res.batch?.batchNo})` }); load() }} />}
     </>
   )
 }

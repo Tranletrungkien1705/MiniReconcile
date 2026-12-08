@@ -11,6 +11,7 @@ public static class Seeder
     public static async Task SeedAsync(AppDbContext db)
     {
         await db.Database.EnsureCreatedAsync();
+        await MigrateSqliteAutoAsync(db);
         await MigratePostgresAsync(db);
 
         if (!await db.Orgs.AnyAsync(o => o.Id == TenantContext.DefaultOrgId))
@@ -91,6 +92,7 @@ public static class Seeder
 
         await SeedRichEnterpriseDataAsync(db);
         await SeedPhase2HWorkflowDataAsync(db);
+        await SeedWave23MastersAsync(db);
         await SeedHcmBranchAsync(db);
     }
 
@@ -579,57 +581,309 @@ public static class Seeder
         await db.SaveChangesAsync();
     }
 
+    private static async Task SeedWave23MastersAsync(AppDbContext db)
+    {
+        var orgId = TenantContext.DefaultOrgId;
+        var t = DateTime.Today;
+        var partners = await db.Partners.IgnoreQueryFilters().Where(p => p.OrgId == orgId).ToDictionaryAsync(p => p.Code);
+        var stmts = await db.Statements.IgnoreQueryFilters().Where(s => s.OrgId == orgId).ToListAsync();
+
+        if (!await db.BankAccounts.IgnoreQueryFilters().AnyAsync(b => b.OrgId == orgId))
+        {
+            db.BankAccounts.AddRange(
+                new BankAccount { OrgId = orgId, Code = "VCB-1121", AccountName = "Vietcombank Thanh toán chính", BankBin = "970436", BankName = "Vietcombank", AccountNumber = "0011008899123", AccountType = "Bank", OpeningBalance = 420_000_000m, LastStatementBalance = 665_000_000m, LastStatementDate = t.AddDays(-1), GlAccountCode = "1121", VietQrEnabled = true },
+                new BankAccount { OrgId = orgId, Code = "TCB-1122", AccountName = "Techcombank Chuyên thu Sàn/COD", BankBin = "970407", BankName = "Techcombank", AccountNumber = "1903668899001", AccountType = "Bank", OpeningBalance = 185_000_000m, LastStatementBalance = 262_600_000m, LastStatementDate = t.AddDays(-1), GlAccountCode = "11212", VietQrEnabled = true },
+                new BankAccount { OrgId = orgId, Code = "ACB-1123", AccountName = "ACB Giao dịch Đại lý", BankBin = "970416", BankName = "ACB", AccountNumber = "8899112233", AccountType = "Bank", OpeningBalance = 64_000_000m, LastStatementBalance = 76_450_000m, LastStatementDate = t.AddDays(-1), GlAccountCode = "11213", VietQrEnabled = true },
+                new BankAccount { OrgId = orgId, Code = "VNPAY-GW", AccountName = "Cổng thanh toán VNPay QR", BankBin = "970436", BankName = "VNPay", AccountNumber = "MERCHANT-VN-01", AccountType = "PaymentGateway", OpeningBalance = 12_000_000m, LastStatementBalance = 38_400_000m, LastStatementDate = t, GlAccountCode = "11214", VietQrEnabled = true },
+                new BankAccount { OrgId = orgId, Code = "MOMO-GW", AccountName = "Ví doanh nghiệp MoMo", BankBin = "970400", BankName = "MoMo Business", AccountNumber = "MOMO-CORP-88", AccountType = "EWallet", OpeningBalance = 8_500_000m, LastStatementBalance = 21_900_000m, LastStatementDate = t, GlAccountCode = "11215", VietQrEnabled = false }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.MarketplaceChannels.IgnoreQueryFilters().AnyAsync(m => m.OrgId == orgId))
+        {
+            db.MarketplaceChannels.AddRange(
+                new MarketplaceChannel { OrgId = orgId, ChannelCode = "SHOPEE", ShopCode = "SHOPEE-MAIN", ShopName = "Shopee Mall Official Store", PartnerId = partners.GetValueOrDefault("DT-SHOPEE")?.Id, SettlementBankCode = "VCB", PayoutCycleDays = 7, CommissionPct = 4.00m, PaymentFeePct = 2.95m, ServiceFeePct = 2.00m, WithholdVatPct = 1.00m, WithholdPitPct = 0.50m },
+                new MarketplaceChannel { OrgId = orgId, ChannelCode = "TIKTOK", ShopCode = "TIKTOK-MAIN", ShopName = "TikTok Shop Mall VN", PartnerId = partners.GetValueOrDefault("DT-TIKTOK")?.Id, SettlementBankCode = "VCB", PayoutCycleDays = 5, CommissionPct = 3.50m, PaymentFeePct = 2.00m, ServiceFeePct = 1.50m, WithholdVatPct = 1.00m, WithholdPitPct = 0.50m },
+                new MarketplaceChannel { OrgId = orgId, ChannelCode = "LAZADA", ShopCode = "LAZADA-MALL", ShopName = "LazMall Flagship Store", PartnerId = partners.GetValueOrDefault("DT-SHOPEE")?.Id, SettlementBankCode = "TCB", PayoutCycleDays = 7, CommissionPct = 4.50m, PaymentFeePct = 2.50m, ServiceFeePct = 1.80m, WithholdVatPct = 1.00m, WithholdPitPct = 0.50m }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.ShippingCarriers.IgnoreQueryFilters().AnyAsync(s => s.OrgId == orgId))
+        {
+            db.ShippingCarriers.AddRange(
+                new ShippingCarrier { OrgId = orgId, CarrierCode = "GHTK", CarrierName = "Giao Hàng Tiết Kiệm", PartnerId = partners.GetValueOrDefault("VC-GHTK")?.Id, CodCycleType = "T+3", CodSlaDays = 3, CodFeePct = 1.00m, MinCodFee = 15_000m, ReturnFeePct = 50m },
+                new ShippingCarrier { OrgId = orgId, CarrierCode = "GHN", CarrierName = "Giao Hàng Nhanh", PartnerId = partners.GetValueOrDefault("VC-GHN")?.Id, CodCycleType = "3x/tuần", CodSlaDays = 3, CodFeePct = 1.10m, MinCodFee = 16_000m, ReturnFeePct = 50m },
+                new ShippingCarrier { OrgId = orgId, CarrierCode = "VTP", CarrierName = "Viettel Post", CodCycleType = "Weekly", CodSlaDays = 5, CodFeePct = 0.90m, MinCodFee = 14_000m, ReturnFeePct = 40m }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.PaymentTerms.IgnoreQueryFilters().AnyAsync(p => p.OrgId == orgId))
+        {
+            db.PaymentTerms.AddRange(
+                new PaymentTerm { OrgId = orgId, Code = "COD", Name = "Thanh toán khi giao hàng (COD)", NetDays = 3, GraceDays = 2, EarlyPayDiscountPct = 0m, LatePenaltyAnnualPct = 0m },
+                new PaymentTerm { OrgId = orgId, Code = "NET15", Name = "Công nợ 15 ngày", NetDays = 15, GraceDays = 3, EarlyPayDiscountPct = 1.0m, LatePenaltyAnnualPct = 10m },
+                new PaymentTerm { OrgId = orgId, Code = "NET30", Name = "Công nợ chuẩn 30 ngày", NetDays = 30, GraceDays = 5, EarlyPayDiscountPct = 0m, LatePenaltyAnnualPct = 12m, IsDefault = true },
+                new PaymentTerm { OrgId = orgId, Code = "NET45", Name = "Công nợ Đại lý cấp 1 (45 ngày)", NetDays = 45, GraceDays = 7, EarlyPayDiscountPct = 0m, LatePenaltyAnnualPct = 14m }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.VarianceReasonCodes.IgnoreQueryFilters().AnyAsync(v => v.OrgId == orgId))
+        {
+            db.VarianceReasonCodes.AddRange(
+                new VarianceReasonCode { OrgId = orgId, Code = "BANK_FEE", Name = "Phí chuyển khoản / dịch vụ ngân hàng", Category = "Fee", DefaultGlAccount = "6425", ApprovalThresholdAmount = 50_000m, SlaHours = 24 },
+                new VarianceReasonCode { OrgId = orgId, Code = "FEE_DIFF", Name = "Sàn khấu trừ thừa phí hoa hồng / PiShip", Category = "Dispute", DefaultGlAccount = "6418", ApprovalThresholdAmount = 1_000_000m, SlaHours = 48, RequiresAttachment = true },
+                new VarianceReasonCode { OrgId = orgId, Code = "MISSING_COD", Name = "Thiếu tiền thu hộ COD hoặc giữ quá SLA", Category = "Dispute", DefaultGlAccount = "1388", ApprovalThresholdAmount = 500_000m, SlaHours = 48, RequiresAttachment = true },
+                new VarianceReasonCode { OrgId = orgId, Code = "SHORT_PAY", Name = "Đại lý / B2B thanh toán thiếu so với HĐ", Category = "Dispute", DefaultGlAccount = "131", ApprovalThresholdAmount = 1_000_000m, SlaHours = 72 },
+                new VarianceReasonCode { OrgId = orgId, Code = "UNIDENTIFIED", Name = "Tiền về NH chưa định danh (Treo TK 3388)", Category = "WriteOff", DefaultGlAccount = "3388", ApprovalThresholdAmount = 500_000m, SlaHours = 48 },
+                new VarianceReasonCode { OrgId = orgId, Code = "VAT_DIFF", Name = "Lệch thuế NĐ 117 / Hóa đơn >= 5tr thiếu CK", Category = "Tax", DefaultGlAccount = "1331", ApprovalThresholdAmount = 200_000m, SlaHours = 24 }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.FiscalPeriods.IgnoreQueryFilters().AnyAsync(f => f.OrgId == orgId))
+        {
+            var curStart = new DateTime(t.Year, t.Month, 1);
+            var prev1Start = curStart.AddMonths(-1);
+            var prev2Start = curStart.AddMonths(-2);
+            db.FiscalPeriods.AddRange(
+                new FiscalPeriod { OrgId = orgId, PeriodCode = prev2Start.ToString("yyyy-MM"), FiscalYear = prev2Start.Year, FromDate = prev2Start, ToDate = prev1Start.AddDays(-1), Status = "HardClosed", LockedBy = "chief_acc", LockedAt = DateTime.UtcNow.AddDays(-32) },
+                new FiscalPeriod { OrgId = orgId, PeriodCode = prev1Start.ToString("yyyy-MM"), FiscalYear = prev1Start.Year, FromDate = prev1Start, ToDate = curStart.AddDays(-1), Status = "SoftClosed", LockedBy = "chief_acc", LockedAt = DateTime.UtcNow.AddDays(-4) },
+                new FiscalPeriod { OrgId = orgId, PeriodCode = curStart.ToString("yyyy-MM"), FiscalYear = curStart.Year, FromDate = curStart, ToDate = curStart.AddMonths(1).AddDays(-1), Status = "Open" }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.ImportBatches.IgnoreQueryFilters().AnyAsync(i => i.OrgId == orgId))
+        {
+            db.ImportBatches.AddRange(
+                new ImportBatch { OrgId = orgId, BatchNo = $"IMP-VCB-{t:yyyyMM}-01", SourceType = "Bank", ChannelCode = "VCB", FileName = "VCB_Statement_1121.csv", FileHashSha256 = "seed-vcb-hash-01", TotalRows = 3, ImportedRows = 3, DuplicateRows = 0, TotalAmount = 291_000_000m, ImportedBy = "ketoan_nh", ImportedAt = DateTime.UtcNow.AddDays(-4) },
+                new ImportBatch { OrgId = orgId, BatchNo = $"IMP-MKT-{t:yyyyMM}-01", SourceType = "Marketplace", ChannelCode = "SHOPEE", FileName = "Shopee_Payout_Detail.csv", FileHashSha256 = "seed-shopee-hash-01", TotalRows = 4, ImportedRows = 4, DuplicateRows = 0, TotalAmount = 356_280_000m, ImportedBy = "recon_ops", ImportedAt = DateTime.UtcNow.AddDays(-2) },
+                new ImportBatch { OrgId = orgId, BatchNo = $"IMP-COD-{t:yyyyMM}-01", SourceType = "COD", ChannelCode = "GHN", FileName = "GHN_GHTK_COD_Batch.csv", FileHashSha256 = "seed-cod-hash-01", TotalRows = 3, ImportedRows = 3, DuplicateRows = 0, TotalAmount = 122_600_000m, ImportedBy = "recon_ops", ImportedAt = DateTime.UtcNow.AddDays(-4) }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.NettingBatches.IgnoreQueryFilters().AnyAsync(n => n.OrgId == orgId))
+        {
+            var ghtk = partners.GetValueOrDefault("VC-GHTK");
+            var bacnam = partners.GetValueOrDefault("NPP-BACNAM");
+            if (ghtk != null && bacnam != null)
+            {
+                db.NettingBatches.AddRange(
+                    new NettingBatch { OrgId = orgId, BatchNo = $"NET-{t:yyyyMM}-001", PartnerId = bacnam.Id, PartnerName = bacnam.Name, NettingDate = t.AddDays(-5), ArOffsetAmount = 18_000_000m, ApOffsetAmount = 18_000_000m, TotalOffsetAmount = 18_000_000m, Status = "Approved", MakerId = "arap_acc", CheckerId = "chief_acc", ApprovedAt = DateTime.UtcNow.AddDays(-5), Notes = "Cấn trừ công nợ 131 ↔ 331 Linh kiện Bắc Nam" },
+                    new NettingBatch { OrgId = orgId, BatchNo = $"NET-{t:yyyyMM}-002", PartnerId = ghtk.Id, PartnerName = ghtk.Name, NettingDate = t.AddDays(-1), ArOffsetAmount = 12_000_000m, ApOffsetAmount = 12_000_000m, TotalOffsetAmount = 12_000_000m, Status = "Draft", MakerId = "arap_acc", Notes = "Đề xuất cấn trừ COD GHTK ↔ cước vận chuyển 331" }
+                );
+                await db.SaveChangesAsync();
+            }
+        }
+
+        if (!await db.PartnerPortalTokens.IgnoreQueryFilters().AnyAsync(p => p.OrgId == orgId))
+        {
+            var sGp = stmts.FirstOrDefault(s => s.No == "DS-2026-GP01");
+            var sGhtk = stmts.FirstOrDefault(s => s.No == "DS-2026-GHTK01");
+            if (sGp != null)
+            {
+                db.PartnerPortalTokens.Add(new PartnerPortalToken
+                {
+                    OrgId = orgId, StatementId = sGp.Id, PartnerId = sGp.PartnerId,
+                    Token = "PORTAL-GP-202601", OtpCode = "482910", ExpiresAt = DateTime.UtcNow.AddDays(14), Status = "Active"
+                });
+            }
+            if (sGhtk != null)
+            {
+                db.PartnerPortalTokens.Add(new PartnerPortalToken
+                {
+                    OrgId = orgId, StatementId = sGhtk.Id, PartnerId = sGhtk.PartnerId,
+                    Token = "PORTAL-GHTK-202601", OtpCode = "739150", ExpiresAt = DateTime.UtcNow.AddDays(14), Status = "Active"
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.AuditLogs.IgnoreQueryFilters().AnyAsync(a => a.OrgId == orgId))
+        {
+            db.AuditLogs.AddRange(
+                new AuditLog { OrgId = orgId, EntityName = "Statement", RecordId = "DS-2026-TT01", Action = "PORTAL_CONFIRM", Details = "TikTok Shop VN xác nhận đối soát số dư qua OTP Portal", Actor = "settlement@tiktokshop.vn", CreatedAt = DateTime.UtcNow.AddDays(-18) },
+                new AuditLog { OrgId = orgId, EntityName = "DisputeTicket", RecordId = "DSP-2026-005", Action = "APPROVE_WRITEOFF", Details = "Duyệt Write-Off 4.400đ phí NH vào TK 6425 (Maker: ketoan_nh ≠ Checker: chief_acc)", Actor = "chief_acc", CreatedAt = DateTime.UtcNow.AddDays(-3) },
+                new AuditLog { OrgId = orgId, EntityName = "FiscalPeriod", RecordId = t.AddMonths(-1).ToString("yyyy-MM"), Action = "SOFT_LOCK", Details = "Khóa mềm kỳ đối soát tháng trước", Actor = "chief_acc", CreatedAt = DateTime.UtcNow.AddDays(-4) }
+            );
+            await db.SaveChangesAsync();
+        }
+    }
+
+    private static async Task MigrateSqliteAutoAsync(AppDbContext db)
+    {
+        if (!db.Database.IsSqlite()) return;
+        var conn = db.Database.GetDbConnection();
+        var wasOpen = conn.State == System.Data.ConnectionState.Open;
+        if (!wasOpen) await conn.OpenAsync();
+        try
+        {
+            var existingTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT name FROM sqlite_master WHERE type='table'";
+                using var r = await cmd.ExecuteReaderAsync();
+                while (await r.ReadAsync()) existingTables.Add(r.GetString(0));
+            }
+
+            foreach (var et in db.Model.GetEntityTypes())
+            {
+                var tableName = et.GetTableName();
+                if (string.IsNullOrWhiteSpace(tableName)) continue;
+
+                var props = et.GetProperties().ToList();
+                var pkCols = et.FindPrimaryKey()?.Properties.Select(p => p.GetColumnName()).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                    ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                if (!existingTables.Contains(tableName))
+                {
+                    var colDefs = props.Select(p =>
+                    {
+                        var colName = p.GetColumnName();
+                        var t = Nullable.GetUnderlyingType(p.ClrType) ?? p.ClrType;
+                        var isIntPk = pkCols.Count == 1 && pkCols.Contains(colName) && (t == typeof(int) || t == typeof(long));
+                        if (isIntPk) return $"\"{colName}\" INTEGER PRIMARY KEY AUTOINCREMENT";
+                        var isInt = t == typeof(int) || t == typeof(long) || t == typeof(bool) || t.IsEnum;
+                        var sqlType = isInt ? "INTEGER" : "TEXT";
+                        var pkClause = pkCols.Count == 1 && pkCols.Contains(colName) ? " PRIMARY KEY" : "";
+                        var def = isInt ? "0" : (t == typeof(decimal) || t == typeof(double) ? "'0'" : "''");
+                        var nullClause = p.IsNullable ? "" : $" NOT NULL DEFAULT {def}";
+                        return $"\"{colName}\" {sqlType}{pkClause}{nullClause}";
+                    });
+                    using var cCmd = conn.CreateCommand();
+                    cCmd.CommandText = $"CREATE TABLE IF NOT EXISTS \"{tableName}\" ({string.Join(", ", colDefs)})";
+                    await cCmd.ExecuteNonQueryAsync();
+                    existingTables.Add(tableName);
+                    continue;
+                }
+
+                var existingCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                using (var pCmd = conn.CreateCommand())
+                {
+                    pCmd.CommandText = $"PRAGMA table_info(\"{tableName}\")";
+                    using var pr = await pCmd.ExecuteReaderAsync();
+                    while (await pr.ReadAsync()) existingCols.Add(pr.GetString(1));
+                }
+
+                foreach (var p in props)
+                {
+                    var colName = p.GetColumnName();
+                    if (existingCols.Contains(colName)) continue;
+                    var t = Nullable.GetUnderlyingType(p.ClrType) ?? p.ClrType;
+                    var isInt = t == typeof(int) || t == typeof(long) || t == typeof(bool) || t.IsEnum;
+                    var sqlType = isInt ? "INTEGER" : "TEXT";
+                    var def = isInt ? "0" : (t == typeof(decimal) || t == typeof(double) ? "'0'" : "''");
+                    var nullPart = p.IsNullable ? "" : $" NOT NULL DEFAULT {def}";
+                    using var aCmd = conn.CreateCommand();
+                    aCmd.CommandText = $"ALTER TABLE \"{tableName}\" ADD COLUMN \"{colName}\" {sqlType}{nullPart}";
+                    await aCmd.ExecuteNonQueryAsync();
+                }
+            }
+        }
+        finally
+        {
+            if (!wasOpen) conn.Close();
+        }
+    }
+
     private static async Task MigratePostgresAsync(AppDbContext db)
     {
         if (!db.Database.IsNpgsql()) return;
-        var def = TenantContext.DefaultOrgId;
-        var sql = new List<string>
+        var conn = db.Database.GetDbConnection();
+        var wasOpen = conn.State == System.Data.ConnectionState.Open;
+        if (!wasOpen) await conn.OpenAsync();
+        try
         {
-            "CREATE TABLE IF NOT EXISTS minirec.\"Orgs\" (\"Id\" uuid PRIMARY KEY, \"Code\" text NOT NULL DEFAULT 'HQ-HN', \"Name\" text NOT NULL DEFAULT '', \"TaxCode\" text NULL, \"Address\" text NULL, \"Phone\" text NULL, \"Email\" text NULL, \"AccountingStandard\" text NOT NULL DEFAULT 'TT200', \"DefaultCurrency\" text NOT NULL DEFAULT 'VND', \"LegalRepName\" text NULL, \"ApiKey\" text NOT NULL DEFAULT '', \"IsActive\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
-            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_Orgs_ApiKey\" ON minirec.\"Orgs\" (\"ApiKey\")",
-            "ALTER TABLE minirec.\"Orgs\" ADD COLUMN IF NOT EXISTS \"Code\" text NOT NULL DEFAULT 'HQ-HN'",
-            "ALTER TABLE minirec.\"Orgs\" ADD COLUMN IF NOT EXISTS \"TaxCode\" text NULL",
-            "ALTER TABLE minirec.\"Orgs\" ADD COLUMN IF NOT EXISTS \"Address\" text NULL",
-            "ALTER TABLE minirec.\"Orgs\" ADD COLUMN IF NOT EXISTS \"Phone\" text NULL",
-            "ALTER TABLE minirec.\"Orgs\" ADD COLUMN IF NOT EXISTS \"Email\" text NULL",
-            "ALTER TABLE minirec.\"Orgs\" ADD COLUMN IF NOT EXISTS \"AccountingStandard\" text NOT NULL DEFAULT 'TT200'",
-            "ALTER TABLE minirec.\"Orgs\" ADD COLUMN IF NOT EXISTS \"DefaultCurrency\" text NOT NULL DEFAULT 'VND'",
-            "ALTER TABLE minirec.\"Orgs\" ADD COLUMN IF NOT EXISTS \"LegalRepName\" text NULL",
-            "ALTER TABLE minirec.\"Orgs\" ADD COLUMN IF NOT EXISTS \"IsActive\" boolean NOT NULL DEFAULT true",
+            using (var schemaCmd = conn.CreateCommand())
+            {
+                schemaCmd.CommandText = "CREATE SCHEMA IF NOT EXISTS minirec";
+                await schemaCmd.ExecuteNonQueryAsync();
+            }
 
-            $"ALTER TABLE minirec.\"Partners\" ADD COLUMN IF NOT EXISTS \"OrgId\" uuid NOT NULL DEFAULT '{def}'",
-            "ALTER TABLE minirec.\"Partners\" ADD COLUMN IF NOT EXISTS \"PartnerType\" text NOT NULL DEFAULT 'Dealer'",
-            "ALTER TABLE minirec.\"Partners\" ADD COLUMN IF NOT EXISTS \"Direction\" integer NOT NULL DEFAULT 0",
-            "ALTER TABLE minirec.\"Partners\" ADD COLUMN IF NOT EXISTS \"TaxCode\" text NULL",
-            "ALTER TABLE minirec.\"Partners\" ADD COLUMN IF NOT EXISTS \"Address\" text NULL",
-            "ALTER TABLE minirec.\"Partners\" ADD COLUMN IF NOT EXISTS \"PaymentTermDays\" integer NOT NULL DEFAULT 30",
-            "ALTER TABLE minirec.\"Partners\" ADD COLUMN IF NOT EXISTS \"CreditLimit\" numeric(18,2) NOT NULL DEFAULT 0",
-            "ALTER TABLE minirec.\"Partners\" ADD COLUMN IF NOT EXISTS \"OpeningApBalance\" numeric(18,2) NOT NULL DEFAULT 0",
-            "ALTER TABLE minirec.\"Partners\" ADD COLUMN IF NOT EXISTS \"OpeningApDueDate\" timestamp NULL",
-            "ALTER TABLE minirec.\"Partners\" ADD COLUMN IF NOT EXISTS \"BankAccountNo\" text NULL",
-            "ALTER TABLE minirec.\"Partners\" ADD COLUMN IF NOT EXISTS \"BankName\" text NULL",
-            "ALTER TABLE minirec.\"Partners\" ADD COLUMN IF NOT EXISTS \"Status\" text NOT NULL DEFAULT 'Active'",
-            "ALTER TABLE minirec.\"Partners\" ADD COLUMN IF NOT EXISTS \"UpdatedAt\" timestamp NOT NULL DEFAULT now()",
+            var existingTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "SELECT table_name FROM information_schema.tables WHERE table_schema = 'minirec'";
+                using var r = await cmd.ExecuteReaderAsync();
+                while (await r.ReadAsync()) existingTables.Add(r.GetString(0));
+            }
 
-            $"ALTER TABLE minirec.\"Ledger\" ADD COLUMN IF NOT EXISTS \"OrgId\" uuid NOT NULL DEFAULT '{def}'",
-            "ALTER TABLE minirec.\"Ledger\" ADD COLUMN IF NOT EXISTS \"Direction\" integer NOT NULL DEFAULT 0",
-            "ALTER TABLE minirec.\"Ledger\" ADD COLUMN IF NOT EXISTS \"ChannelCode\" text NOT NULL DEFAULT 'ERP'",
-            "ALTER TABLE minirec.\"Ledger\" ADD COLUMN IF NOT EXISTS \"MatchStatus\" integer NOT NULL DEFAULT 0",
-            "ALTER TABLE minirec.\"Ledger\" ADD COLUMN IF NOT EXISTS \"MatchGroupCode\" text NULL",
-            "ALTER TABLE minirec.\"Ledger\" ADD COLUMN IF NOT EXISTS \"ExternalRef\" text NULL",
+            foreach (var et in db.Model.GetEntityTypes())
+            {
+                var tableName = et.GetTableName();
+                if (string.IsNullOrWhiteSpace(tableName)) continue;
+                var props = et.GetProperties().ToList();
+                var pkCols = et.FindPrimaryKey()?.Properties.Select(p => p.GetColumnName()).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                    ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            $"ALTER TABLE minirec.\"Statements\" ADD COLUMN IF NOT EXISTS \"OrgId\" uuid NOT NULL DEFAULT '{def}'",
+                if (!existingTables.Contains(tableName))
+                {
+                    var colDefs = props.Select(p =>
+                    {
+                        var colName = p.GetColumnName();
+                        var t = Nullable.GetUnderlyingType(p.ClrType) ?? p.ClrType;
+                        var isIntPk = pkCols.Count == 1 && pkCols.Contains(colName) && (t == typeof(int) || t == typeof(long));
+                        if (isIntPk) return $"\"{colName}\" SERIAL PRIMARY KEY";
+                        var sqlType = MapPgType(t);
+                        var pkClause = pkCols.Count == 1 && pkCols.Contains(colName) ? " PRIMARY KEY" : "";
+                        var nullClause = p.IsNullable ? "" : $" NOT NULL DEFAULT {DefaultPgValue(t)}";
+                        return $"\"{colName}\" {sqlType}{pkClause}{nullClause}";
+                    });
+                    using var cCmd = conn.CreateCommand();
+                    cCmd.CommandText = $"CREATE TABLE IF NOT EXISTS minirec.\"{tableName}\" ({string.Join(", ", colDefs)})";
+                    await cCmd.ExecuteNonQueryAsync();
+                    existingTables.Add(tableName);
+                    continue;
+                }
 
-            $"CREATE TABLE IF NOT EXISTS minirec.\"BankStatementLines\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"BankCode\" text NOT NULL DEFAULT 'VCB', \"AccountNumber\" text NOT NULL DEFAULT '', \"TransactionDate\" timestamp NOT NULL DEFAULT now(), \"ValueDate\" timestamp NOT NULL DEFAULT now(), \"BankRefNo\" text NOT NULL DEFAULT '', \"PartnerId\" integer NULL, \"PartnerCode\" text NULL, \"CounterpartyName\" text NULL, \"Description\" text NOT NULL DEFAULT '', \"TxDirection\" integer NOT NULL DEFAULT 0, \"Amount\" numeric(18,2) NOT NULL DEFAULT 0, \"ParsedDocNo\" text NULL, \"MatchStatus\" integer NOT NULL DEFAULT 0, \"MatchedGroupCode\" text NULL, \"MatchedLedgerEntryId\" integer NULL, \"MatchedCodLineId\" integer NULL, \"VarianceAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
-            $"CREATE TABLE IF NOT EXISTS minirec.\"PlatformCodLines\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"SourceType\" text NOT NULL DEFAULT 'Marketplace', \"PlatformCode\" text NOT NULL DEFAULT 'SHOPEE', \"OrderCode\" text NOT NULL DEFAULT '', \"TrackingNo\" text NULL, \"PartnerId\" integer NULL, \"OrderDate\" timestamp NOT NULL DEFAULT now(), \"SettlementDate\" timestamp NOT NULL DEFAULT now(), \"GrossAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"PlatformFee\" numeric(18,2) NOT NULL DEFAULT 0, \"TaxWithheld\" numeric(18,2) NOT NULL DEFAULT 0, \"NetPayoutAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"BankRefNo\" text NULL, \"MatchStatus\" integer NOT NULL DEFAULT 0, \"MatchedGroupCode\" text NULL, \"MatchedBankLineId\" integer NULL, \"MatchedLedgerEntryId\" integer NULL, \"VarianceAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"DiscrepancyReason\" text NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
-            $"CREATE TABLE IF NOT EXISTS minirec.\"MatchingToleranceRules\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"Code\" text NOT NULL DEFAULT '', \"Name\" text NOT NULL DEFAULT '', \"Scope\" text NOT NULL DEFAULT 'All', \"Priority\" integer NOT NULL DEFAULT 1, \"MaxAmountToleranceVnd\" numeric(18,2) NOT NULL DEFAULT 5000, \"MaxPctTolerance\" numeric(6,2) NOT NULL DEFAULT 0.5, \"DateWindowDays\" integer NOT NULL DEFAULT 3, \"AutoWriteOffFeeDiff\" boolean NOT NULL DEFAULT true, \"GlAccountCode\" text NOT NULL DEFAULT '6425', \"IsActive\" boolean NOT NULL DEFAULT true, \"CreatedAt\" timestamp NOT NULL DEFAULT now())",
-            $"CREATE TABLE IF NOT EXISTS minirec.\"DisputeTickets\" (\"Id\" serial PRIMARY KEY, \"OrgId\" uuid NOT NULL DEFAULT '{def}', \"TicketNo\" text NOT NULL DEFAULT '', \"Title\" text NOT NULL DEFAULT '', \"PartnerId\" integer NULL, \"PartnerCode\" text NULL, \"PartnerName\" text NULL, \"SourceChannel\" text NOT NULL DEFAULT 'Shopee', \"RefDocNo\" text NULL, \"StatementId\" integer NULL, \"BankLineId\" integer NULL, \"PlatformCodLineId\" integer NULL, \"LedgerEntryId\" integer NULL, \"MatchGroupCode\" text NULL, \"DiscrepancyAmount\" numeric(18,2) NOT NULL DEFAULT 0, \"ReasonCode\" text NOT NULL DEFAULT 'FEE_DIFF', \"Status\" integer NOT NULL DEFAULT 0, \"SlaDueAt\" timestamp NOT NULL DEFAULT now(), \"AssignedTo\" text NULL, \"WriteOffGlCode\" text NULL, \"ResolutionNote\" text NULL, \"ActivityLogJson\" text NOT NULL DEFAULT '[]', \"ResolvedAt\" timestamp NULL, \"CreatedAt\" timestamp NOT NULL DEFAULT now(), \"UpdatedAt\" timestamp NOT NULL DEFAULT now())"
-        };
+                var existingCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                using (var cCmd = conn.CreateCommand())
+                {
+                    cCmd.CommandText = "SELECT column_name FROM information_schema.columns WHERE table_schema = 'minirec' AND table_name = @t";
+                    var tp = cCmd.CreateParameter(); tp.ParameterName = "@t"; tp.Value = tableName; cCmd.Parameters.Add(tp);
+                    using var cr = await cCmd.ExecuteReaderAsync();
+                    while (await cr.ReadAsync()) existingCols.Add(cr.GetString(0));
+                }
 
-        foreach (var s in sql)
-        {
-            try { await db.Database.ExecuteSqlRawAsync(s); }
-            catch (Exception ex) { Serilog.Log.Warning("MigratePostgresAsync skipped step: {Msg}", ex.Message); }
+                foreach (var p in props)
+                {
+                    var colName = p.GetColumnName();
+                    if (existingCols.Contains(colName)) continue;
+                    var t = Nullable.GetUnderlyingType(p.ClrType) ?? p.ClrType;
+                    var sqlType = MapPgType(t);
+                    var nullPart = p.IsNullable ? "" : $" NOT NULL DEFAULT {DefaultPgValue(t)}";
+                    using var aCmd = conn.CreateCommand();
+                    aCmd.CommandText = $"ALTER TABLE minirec.\"{tableName}\" ADD COLUMN IF NOT EXISTS \"{colName}\" {sqlType}{nullPart}";
+                    await aCmd.ExecuteNonQueryAsync();
+                }
+            }
         }
+        catch (Exception ex) { Serilog.Log.Warning("MigratePostgresAsync skipped step: {Msg}", ex.Message); }
+        finally { if (!wasOpen) conn.Close(); }
+    }
+
+    private static string MapPgType(Type t)
+    {
+        if (t == typeof(Guid)) return "uuid";
+        if (t == typeof(int) || t.IsEnum) return "integer";
+        if (t == typeof(long)) return "bigint";
+        if (t == typeof(bool)) return "boolean";
+        if (t == typeof(decimal)) return "numeric(18,2)";
+        if (t == typeof(DateTime)) return "timestamp";
+        return "text";
+    }
+
+    private static string DefaultPgValue(Type t)
+    {
+        if (t == typeof(Guid)) return $"'{TenantContext.DefaultOrgId}'";
+        if (t == typeof(bool)) return "false";
+        if (t == typeof(int) || t == typeof(long) || t == typeof(decimal) || t.IsEnum) return "0";
+        if (t == typeof(DateTime)) return "now()";
+        return "''";
     }
 }

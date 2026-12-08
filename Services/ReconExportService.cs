@@ -22,13 +22,34 @@ public interface IReconExportService
     Task<byte[]> ExportAgingPdfAsync();
     Task<byte[]> ExportBiExcelAsync();
     Task<byte[]> ExportBiPdfAsync();
+    Task<byte[]> ExportConfirmationLetterPdfAsync(int? partnerId = null, int? statementId = null);
+    Task<byte[]> ExportLeakageBiExcelAsync();
+    Task<byte[]> ExportLeakageBiPdfAsync();
     byte[] ExportTableExcel(TableExportRequest req);
     byte[] ExportTablePdf(TableExportRequest req);
 }
 
-public sealed class ReconExportService(AppDbContext db, IReconService svc, ITenantContext tenant) : IReconExportService
+public sealed class ReconExportService : IReconExportService
 {
+    private readonly AppDbContext db;
+    private readonly IReconService svc;
+    private readonly ITenantContext tenant;
+    private readonly IWave23ReconService? _w23;
     private const string TealHex = "#0F766E";
+
+    public ReconExportService(AppDbContext db, IReconService svc, ITenantContext tenant)
+        : this(db, svc, tenant, null) { }
+
+    [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
+    public ReconExportService(AppDbContext db, IReconService svc, ITenantContext tenant, IWave23ReconService? w23)
+    {
+        this.db = db;
+        this.svc = svc;
+        this.tenant = tenant;
+        _w23 = w23;
+    }
+
+    private IWave23ReconService W23 => _w23 ?? new Wave23ReconService(db, svc);
 
     public async Task<byte[]> ExportExcelAsync()
     {
@@ -609,6 +630,166 @@ public sealed class ReconExportService(AppDbContext db, IReconService svc, ITena
             .Select(r => (IReadOnlyList<string>)Enumerable.Range(0, headers.Count).Select(c => Stringify(c < r.Count ? r[c] : null)).ToArray())
             .ToList();
         pdf.AddTable(headers, weights, strRows);
+        return pdf.Finish();
+    }
+
+    public async Task<byte[]> ExportConfirmationLetterPdfAsync(int? partnerId = null, int? statementId = null)
+    {
+        var org = await db.Orgs.AsNoTracking().FirstOrDefaultAsync(o => o.Id == tenant.OrgId);
+        var orgName = org?.Name ?? "Đơn vị Kế toán — Đối soát Công nợ";
+
+        Statement? stmt = null;
+        if (statementId.HasValue) stmt = await svc.GetStatementAsync(statementId.Value);
+        Partner? partner = stmt?.Partner ?? (partnerId.HasValue ? await svc.GetPartnerAsync(partnerId.Value) : await db.Partners.AsNoTracking().OrderBy(p => p.Id).FirstOrDefaultAsync());
+        if (partner == null)
+        {
+            using var emptyPdf = new LowMemPdfWriter("THƯ XÁC NHẬN CÔNG NỢ ĐỐI TÁC", "KHÔNG TÌM THẤY ĐỐI TÁC", orgName, $"Ngày: {DateTime.Today:dd/MM/yyyy}", "MiniReconcile", false);
+            return emptyPdf.Finish();
+        }
+
+        var detail = await svc.GetPartnerAgingDetailAsync(partner.Id, DateTime.Today);
+        var arBal = detail?.ArBalance ?? await svc.BalanceOfAsync(partner.Id);
+        var apBal = detail?.ApBalance ?? 0m;
+        var netBal = arBal - apBal;
+        var letterNo = stmt?.No ?? $"TXN-{DateTime.Today:yyyyMM}-{partner.Code}";
+        var lines = stmt != null ? await svc.StatementLinesAsync(stmt.Id) : await svc.LedgerAsync(partner.Id);
+
+        using var pdf = new LowMemPdfWriter(
+            "THƯ XÁC NHẬN SỐ DƯ CÔNG NỢ ĐỊNH KỲ (TT200 / TT48)",
+            $"THƯ XÁC NHẬN CÔNG NỢ — {partner.Name.ToUpperInvariant()}",
+            $"Bên A: {orgName} (MST: {org?.TaxCode ?? "—"}) | Bên B: {partner.Code} (MST: {partner.TaxCode ?? "—"})",
+            $"Số thư: {letterNo} | Ngày: {DateTime.Today:dd/MM/yyyy}",
+            "Kính đề nghị Quý đối tác kiểm tra, ký đóng dấu xác nhận trong vòng 05 ngày làm việc",
+            landscape: false);
+
+        pdf.AddKeyValueGridWithQr(
+            [
+                ("Đơn vị gửi đối chiếu (Bên A)", orgName),
+                ("Đối tác xác nhận (Bên B)", $"{partner.Code} — {partner.Name}"),
+                ("Phải thu ròng (TK 131)", $"{arBal:N0} VNĐ"),
+                ("Phải trả ròng (TK 331)", $"{apBal:N0} VNĐ"),
+                ("Chênh lệch cấn trừ (AR - AP)", $"{netBal:N0} VNĐ"),
+                ("Hạn mức tín dụng / Thanh toán", $"{partner.CreditLimit:N0} VNĐ · NET {partner.PaymentTermDays}N")
+            ],
+            $"MINIRECONCILE|CONFIRM|{letterNo}|{partner.Code}|{arBal:0}|{apBal:0}",
+            "Quét QR / Xác nhận OTP");
+
+        pdf.AddNoteBox("NỘI DUNG ĐỀ NGHỊ XÁC NHẬN SỐ DƯ",
+            $"Tính đến ngày {(stmt?.ToDate ?? DateTime.Today):dd/MM/yyyy}, theo sổ kế toán chi tiết của {orgName}, tổng số dư công nợ phải thu từ Quý Đối tác là {arBal:N0} VNĐ và phải trả là {apBal:N0} VNĐ (Số dư thuần: {netBal:N0} VNĐ). Đề nghị Quý Đối tác xác nhận khớp hoặc ghi rõ khoản chênh lệch.");
+
+        pdf.AddSectionHeading($"CHI TIẾT CHỨNG TỪ ĐỐI CHIẾU ({Math.Min(lines.Count, 25)} dòng gần nhất)");
+        pdf.AddTable(
+            ["STT", "Ngày CT", "Số chứng từ", "Loại", "Số tiền (VNĐ)", "Diễn giải"],
+            [0.4, 0.9, 1.1, 0.7, 1.1, 2.2],
+            lines.OrderByDescending(l => l.EntryDate).Take(25).Select((l, i) => (IReadOnlyList<string>)new[]
+            {
+                (i + 1).ToString(), l.EntryDate.ToString("dd/MM/yyyy"), l.DocNo, Ui.Ledger(l.Type),
+                $"{l.Amount:N0}", l.Note ?? "—"
+            }).ToList());
+
+        pdf.AddSignatureRow("ĐẠI DIỆN BÊN LẬP (KẾ TOÁN TRƯỞNG)", org?.LegalRepName ?? orgName, "ĐẠI DIỆN QUÝ ĐỐI TÁC (XÁC NHẬN)", $"{partner.Name} (Khớp ☐ / Lệch ☐)");
+        return pdf.Finish();
+    }
+
+    public async Task<byte[]> ExportLeakageBiExcelAsync()
+    {
+        var bi = await W23.GetDsoLeakageBiAsync();
+        using var wb = new XLWorkbook();
+
+        var wsSum = wb.Worksheets.Add("DSO_CEI_STP");
+        WriteHeader(wsSum, ["Chỉ số", "Giá trị", "Diễn giải"], [32, 22, 46]);
+        var rows = new (string k, string v, string d)[]
+        {
+            ("DSO (Days Sales Outstanding)", $"{bi.Summary.DsoDays} ngày", "Số ngày thu hồi công nợ bình quân (Mục tiêu <= 35 ngày)"),
+            ("CEI (Collection Effectiveness Index)", $"{bi.Summary.CeiPct}%", "Hiệu suất thu hồi công nợ ròng (Mục tiêu >= 85%)"),
+            ("STP Rate (Auto-Match 3 Chiều)", $"{bi.Summary.StpRatePct}%", "Tỷ lệ tự động khớp không cần thao tác tay"),
+            ("Match Rate theo Giá trị (%)", $"{bi.Summary.MatchValueRatePct}%", "Tỷ trọng giá trị giao dịch đã đối soát"),
+            ("Tiền treo 3388 chưa định danh", $"{bi.Summary.UnidentifiedCash3388Value:N0} đ", $"{bi.Summary.UnidentifiedCash3388Count} món ({bi.Summary.Overdue3388Over48hCount} món >48h)"),
+            ("Tổng rò rỉ phí sàn & COD", $"{bi.Summary.TotalLeakageValue:N0} đ", "Chênh lệch vượt ngưỡng hợp đồng sàn/NVC"),
+            ("VAT >= 5 triệu đạt ĐK CK", $"{bi.Summary.VatOver5MCompliantCount} / {bi.Summary.VatOver5MCount}", "Kiểm soát không dùng tiền mặt theo NĐ 181/2025")
+        };
+        for (int i = 0; i < rows.Length; i++)
+        {
+            wsSum.Cell(i + 2, 1).Value = rows[i].k;
+            wsSum.Cell(i + 2, 2).Value = rows[i].v;
+            wsSum.Cell(i + 2, 3).Value = rows[i].d;
+        }
+
+        var wsWf = wb.Worksheets.Add("Marketplace_Waterfall");
+        WriteHeader(wsWf, ["Sàn", "Số phiên", "GMV", "Voucher Shop", "Hoa hồng", "Phí TT", "Phí DV/PiShip", "Thuế NĐ117", "Net Kỳ vọng", "Thực về 112", "Rò rỉ phí"], [14, 10, 16, 14, 14, 14, 14, 14, 16, 16, 16]);
+        for (int i = 0; i < bi.MarketplaceWaterfall.Count; i++)
+        {
+            var w = bi.MarketplaceWaterfall[i]; int r = i + 2;
+            wsWf.Cell(r, 1).Value = w.ChannelCode; wsWf.Cell(r, 2).Value = w.OrderCount;
+            SetMoney(wsWf.Cell(r, 3), w.Gmv); SetMoney(wsWf.Cell(r, 4), w.SellerVoucher);
+            SetMoney(wsWf.Cell(r, 5), w.CommissionFee); SetMoney(wsWf.Cell(r, 6), w.PaymentFee);
+            SetMoney(wsWf.Cell(r, 7), w.ServiceFee); SetMoney(wsWf.Cell(r, 8), w.WithheldTaxNd117);
+            SetMoney(wsWf.Cell(r, 9), w.NetExpected, true); SetMoney(wsWf.Cell(r, 10), w.RealizedBank112);
+            SetMoney(wsWf.Cell(r, 11), w.LeakageAmount, w.LeakageAmount > 0);
+        }
+
+        var wsCod = wb.Worksheets.Add("COD_3PL_Audit");
+        WriteHeader(wsCod, ["NVC", "Tên đơn vị", "SLA (ngày)", "Gross COD", "Phí COD", "Net Kỳ vọng", "Đã thu", "Đang giữ COD", "Quá SLA", "Tuân thủ (%)", "Lệch"], [10, 24, 12, 16, 14, 16, 16, 16, 10, 12, 16]);
+        for (int i = 0; i < bi.CodAudit.Count; i++)
+        {
+            var c = bi.CodAudit[i]; int r = i + 2;
+            wsCod.Cell(r, 1).Value = c.CarrierCode; wsCod.Cell(r, 2).Value = c.CarrierName; wsCod.Cell(r, 3).Value = c.CodSlaDays;
+            SetMoney(wsCod.Cell(r, 4), c.GrossCod); SetMoney(wsCod.Cell(r, 5), c.CodFee);
+            SetMoney(wsCod.Cell(r, 6), c.NetExpected); SetMoney(wsCod.Cell(r, 7), c.RealizedCash);
+            SetMoney(wsCod.Cell(r, 8), c.InCustodyCod); wsCod.Cell(r, 9).Value = c.OverSlaCount;
+            wsCod.Cell(r, 10).Value = $"{c.SlaCompliantPct}%"; SetMoney(wsCod.Cell(r, 11), c.Variance, c.Variance > 0);
+        }
+
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
+
+    public async Task<byte[]> ExportLeakageBiPdfAsync()
+    {
+        var orgName = await ResolveOrgNameAsync();
+        var bi = await W23.GetDsoLeakageBiAsync();
+        using var pdf = new LowMemPdfWriter(
+            "MINIRECONCILE EXECUTIVE BI · DSO, MARKETPLACE WATERFALL, COD SLA & BANK 112 BRIDGE",
+            "BÁO CÁO PHÂN TÍCH RÒ RỈ DOANH THU, DSO & TUÂN THỦ BANK 112",
+            $"Đơn vị: {orgName} · STP Auto-Match: {bi.Summary.StpRatePct}%",
+            $"Xuất lúc: {DateTime.Now:dd/MM/yyyy HH:mm}",
+            "MiniReconcile Wave 2/3 Leakage BI · PdfSharpCore",
+            landscape: true);
+
+        pdf.AddKpiRow(
+        [
+            ("DSO Bình quân", $"{bi.Summary.DsoDays} ngày"),
+            ("CEI Thu hồi", $"{bi.Summary.CeiPct}%"),
+            ("STP Auto-Match", $"{bi.Summary.StpRatePct}%"),
+            ("Treo 3388 chưa ĐD", $"{bi.Summary.UnidentifiedCash3388Value:N0} đ"),
+            ("Tổng rò rỉ Sàn/COD", $"{bi.Summary.TotalLeakageValue:N0} đ")
+        ]);
+
+        pdf.AddSectionHeading("1. WATERFALL 7 LỚP DOANH THU SÀN TMĐT (GMV -> PHÍ -> NĐ117 -> THỰC VỀ 112)");
+        pdf.AddTable(
+            ["Sàn", "GMV", "Hoa hồng", "Phí TT", "PiShip/DV", "Thuế NĐ117", "Net Kỳ vọng", "Thực về 112", "Rò rỉ phí"],
+            [0.8, 1.1, 0.9, 0.9, 0.9, 0.9, 1.1, 1.1, 1.0],
+            bi.MarketplaceWaterfall.Select(w => (IReadOnlyList<string>)new[]
+            {
+                w.ChannelCode, $"{w.Gmv:N0}", $"{w.CommissionFee:N0}", $"{w.PaymentFee:N0}",
+                $"{w.ServiceFee:N0}", $"{w.WithheldTaxNd117:N0}", $"{w.NetExpected:N0}", $"{w.RealizedBank112:N0}", $"{w.LeakageAmount:N0}"
+            }).ToList());
+
+        pdf.AddSectionHeading("2. ĐỐI SOÁT COD ĐƠN VỊ VẬN CHUYỂN & CẦU BANK 112 (A + B - C - D = E)");
+        pdf.AddTable(
+            ["NVC COD", "SLA", "Gross COD", "Net Kỳ vọng", "Đang giữ COD", "Quá SLA", "Tuân thủ", "Chênh lệch"],
+            [0.9, 0.6, 1.1, 1.1, 1.1, 0.7, 0.8, 1.0],
+            bi.CodAudit.Select(c => (IReadOnlyList<string>)new[]
+            {
+                c.CarrierCode, $"T+{c.CodSlaDays}", $"{c.GrossCod:N0}", $"{c.NetExpected:N0}",
+                $"{c.InCustodyCod:N0}", c.OverSlaCount.ToString(), $"{c.SlaCompliantPct}%", $"{c.Variance:N0}"
+            }).ToList());
+
+        var br = bi.BankReconBridge112;
+        pdf.AddNoteBox("CẦU ĐỐI CHIẾU NGÂN HÀNG 112 (A + B - C - D = E)",
+            $"Số dư cuối sao kê NH (A): {br.StatementClosingA:N0} đ | Tiền đang chuyển về (B): +{br.InTransitB:N0} đ | Ủy nhiệm chi chưa trừ (C): -{br.UnpresentedC:N0} đ | Tiền treo 3388 (D): -{br.Suspense3388D:N0} đ => Số dư sổ cái 112 (E): {br.Ledger112E:N0} đ (Chênh lệch cầu: {br.BridgeGap:N0} đ).");
+
         return pdf.Finish();
     }
 

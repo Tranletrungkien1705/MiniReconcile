@@ -52,6 +52,27 @@ public class ExportController(IReconExportService exportSvc) : ControllerBase
         return File(bytes, PdfMime, $"MiniReconcile-BI-{DateTime.Today:yyyyMMdd}.pdf");
     }
 
+    [HttpGet("confirmation-letter.pdf")]
+    public async Task<IActionResult> ExportConfirmationLetterPdf([FromQuery] int? partnerId = null, [FromQuery] int? statementId = null)
+    {
+        var bytes = await exportSvc.ExportConfirmationLetterPdfAsync(partnerId, statementId);
+        return File(bytes, PdfMime, $"Thu-Xac-Nhan-Cong-No-{DateTime.Today:yyyyMMdd}.pdf");
+    }
+
+    [HttpGet("leakage-bi.xlsx")]
+    public async Task<IActionResult> ExportLeakageBiExcel()
+    {
+        var bytes = await exportSvc.ExportLeakageBiExcelAsync();
+        return File(bytes, XlsxMime, $"MiniReconcile-DSO-Leakage-{DateTime.Today:yyyyMMdd}.xlsx");
+    }
+
+    [HttpGet("leakage-bi.pdf")]
+    public async Task<IActionResult> ExportLeakageBiPdf()
+    {
+        var bytes = await exportSvc.ExportLeakageBiPdfAsync();
+        return File(bytes, PdfMime, $"MiniReconcile-DSO-Leakage-{DateTime.Today:yyyyMMdd}.pdf");
+    }
+
     [HttpPost("table.xlsx")]
     public IActionResult ExportTableExcel([FromBody] TableExportRequest req)
     {

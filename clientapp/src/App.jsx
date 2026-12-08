@@ -6,39 +6,45 @@ import { Dashboard, AgingPage } from './pages/DashboardAging'
 import { ThreeWayPage, DisputesPage } from './pages/ThreeWayDisputes'
 import { PartnersPage, PartnerDrawer, PartnerFormModal, StatementsPage, StatementDrawer, StatementForm } from './pages/PartnersStatements'
 import { ReconBiPage, ToleranceRulesPage, OrgsPage } from './pages/BiMasters'
+import { ImportBatchesPage, NettingBatchesPage, PortalConfirmPage, ChannelsLogisticsMasterPage, TermsReasonsPeriodsAuditPage } from './pages/Wave23EnterprisePages'
 
 const MODULES = [
   {
     key: 'overview', label: 'Tổng quan & BI', icon: 'dash', path: '/',
     match: (p) => p === '/' || p.startsWith('/reports'),
     subs: [
-      { to: '/', label: 'Điều hành công nợ', icon: 'dash', end: true, group: 'Điều hành' },
-      { to: '/reports', label: 'Báo cáo Recon BI', icon: 'bar', group: 'Điều hành' }
+      { to: '/', label: 'Điều hành công nợ', icon: 'dash', end: true, group: 'Điều hành & BI' },
+      { to: '/reports', label: 'DSO / Waterfall / Recon BI', icon: 'bar', group: 'Điều hành & BI' }
     ]
   },
   {
     key: 'threeway', label: 'Đối soát 3 Chiều', icon: 'threeway', path: '/three-way',
-    match: (p) => p.startsWith('/three-way') || p.startsWith('/disputes'),
+    match: (p) => p.startsWith('/three-way') || p.startsWith('/disputes') || p.startsWith('/imports'),
     subs: [
       { to: '/three-way', label: 'Bàn làm việc 3 Chiều', icon: 'threeway', group: 'Khớp lệnh & Ngoại lệ' },
-      { to: '/disputes', label: 'Xử lý Tranh chấp', icon: 'dispute', group: 'Khớp lệnh & Ngoại lệ' }
+      { to: '/imports', label: 'Import Sao kê (SHA-256)', icon: 'file', group: 'Khớp lệnh & Ngoại lệ' },
+      { to: '/disputes', label: 'Tranh chấp & Write-Off', icon: 'dispute', group: 'Khớp lệnh & Ngoại lệ' }
     ]
   },
   {
-    key: 'debt', label: 'Công nợ & Tuổi nợ', icon: 'aging', path: '/aging',
-    match: (p) => p.toLowerCase().startsWith('/aging') || p.startsWith('/partners') || p.startsWith('/statements') || p.startsWith('/masters/partners'),
+    key: 'debt', label: 'Công nợ AR/AP', icon: 'aging', path: '/aging',
+    match: (p) => p.toLowerCase().startsWith('/aging') || p.startsWith('/partners') || p.startsWith('/statements') || p.startsWith('/masters/partners') || p.startsWith('/ar/') || p.startsWith('/portal'),
     subs: [
       { to: '/aging', label: 'Tuổi nợ AR/AP & TT48', icon: 'aging', group: 'Công nợ 131 / 331' },
       { to: '/partners', label: 'Đối tác & Sổ cái', icon: 'users', group: 'Công nợ 131 / 331' },
-      { to: '/statements', label: 'Bảng đối soát định kỳ', icon: 'doc', group: 'Công nợ 131 / 331' }
+      { to: '/statements', label: 'Bảng đối soát định kỳ', icon: 'doc', group: 'Công nợ 131 / 331' },
+      { to: '/ar/netting', label: 'Bù trừ Công nợ 131↔331', icon: 'sliders', group: 'Công nợ 131 / 331' },
+      { to: '/portal/PORTAL-GP-202601', label: 'Portal Đối tác OTP', icon: 'doc', group: 'Công nợ 131 / 331' }
     ]
   },
   {
-    key: 'masters', label: 'Danh mục & Tenant', icon: 'sliders', path: '/masters/rules',
-    match: (p) => p.startsWith('/masters/rules') || p.startsWith('/masters/orgs') || p === '/Org',
+    key: 'masters', label: 'Master & Quản trị', icon: 'sliders', path: '/masters/channels',
+    match: (p) => p.startsWith('/masters/') && !p.startsWith('/masters/partners') || p === '/Org',
     subs: [
-      { to: '/masters/rules', label: 'Ngưỡng dung sai (Rules)', icon: 'sliders', group: 'Cấu hình Hệ thống' },
-      { to: '/masters/orgs', label: 'Tổ chức / Multi-Tenant', icon: 'org', group: 'Cấu hình Hệ thống' }
+      { to: '/masters/channels', label: 'Ngân hàng 112 / Sàn / COD', icon: 'bar', group: 'Danh mục & Kiểm soát' },
+      { to: '/masters/rules', label: 'Ngưỡng dung sai (Rules)', icon: 'sliders', group: 'Danh mục & Kiểm soát' },
+      { to: '/masters/periods', label: 'Kỳ Khóa sổ, Điều khoản & Audit', icon: 'doc', group: 'Danh mục & Kiểm soát' },
+      { to: '/masters/orgs', label: 'Tổ chức / Multi-Tenant', icon: 'org', group: 'Danh mục & Kiểm soát' }
     ]
   }
 ]
@@ -68,13 +74,18 @@ function Layout({ orgState, onTrigger, flash }) {
   const cmdItems = useMemo(() => {
     const all = [
       { label: 'Bảng điều khiển công nợ', cat: 'Điều hành', to: '/' },
-      { label: 'Báo cáo Reconciliation BI', cat: 'Điều hành', to: '/reports' },
+      { label: 'Báo cáo DSO, Waterfall & Recon BI', cat: 'Điều hành', to: '/reports' },
       { label: 'Bàn làm việc Đối soát 3 Chiều', cat: 'Đối soát', to: '/three-way' },
-      { label: 'Quản lý Tranh chấp (Disputes)', cat: 'Ngoại lệ', to: '/disputes' },
+      { label: 'Lịch sử Import Sao kê Đa nguồn', cat: 'Đối soát', to: '/imports' },
+      { label: 'Tranh chấp & Phê duyệt Write-Off', cat: 'Ngoại lệ', to: '/disputes' },
       { label: 'Phân tích Tuổi nợ AR/AP & TT48', cat: 'Công nợ', to: '/aging' },
       { label: 'Danh bạ Đối tác & Sổ cái', cat: 'Master', to: '/partners' },
       { label: 'Bảng đối soát định kỳ', cat: 'Công nợ', to: '/statements' },
-      { label: 'Quy tắc Ngưỡng dung sai', cat: 'Master', to: '/masters/rules' },
+      { label: 'Bù trừ Công nợ 131 ↔ 331 (Netting)', cat: 'Công nợ', to: '/ar/netting' },
+      { label: 'Portal Đối tác Xác nhận OTP', cat: 'Portal', to: '/portal/PORTAL-GP-202601' },
+      { label: 'Ngân hàng 112, Sàn TMĐT & NVC COD', cat: 'Master', to: '/masters/channels' },
+      { label: 'Quy tắc Ngưỡng dung sai (Dry-Run)', cat: 'Master', to: '/masters/rules' },
+      { label: 'Kỳ Khóa sổ, Điều khoản TT & Audit Log', cat: 'Quản trị', to: '/masters/periods' },
       { label: 'Quản trị Tổ chức & Tenant', cat: 'Master', to: '/masters/orgs' }
     ]
     const k = cmdQ.trim().toLowerCase()
@@ -215,12 +226,18 @@ export default function App() {
           <Route path="aging" element={<AgingPage refreshKey={refreshKey} />} />
           <Route path="Aging" element={<AgingPage refreshKey={refreshKey} />} />
           <Route path="three-way" element={<ThreeWayPage refreshKey={refreshKey} />} />
+          <Route path="imports" element={<ImportBatchesPage refreshKey={refreshKey} />} />
           <Route path="disputes" element={<DisputesPage refreshKey={refreshKey} />} />
           <Route path="partners" element={<PartnersPage refreshKey={refreshKey} onOpenPartner={setOpenPartnerId} onChanged={bump} />} />
           <Route path="masters/partners" element={<PartnersPage refreshKey={refreshKey} onOpenPartner={setOpenPartnerId} onChanged={bump} />} />
           <Route path="statements" element={<StatementsPage refreshKey={refreshKey} onOpenStatement={setOpenStmtId} onNewStatement={() => trigger('newStatement')} onChanged={bump} />} />
+          <Route path="ar/netting" element={<NettingBatchesPage refreshKey={refreshKey} />} />
+          <Route path="portal" element={<PortalConfirmPage />} />
+          <Route path="portal/:token" element={<PortalConfirmPage />} />
           <Route path="reports" element={<ReconBiPage refreshKey={refreshKey} />} />
+          <Route path="masters/channels" element={<ChannelsLogisticsMasterPage refreshKey={refreshKey} />} />
           <Route path="masters/rules" element={<ToleranceRulesPage />} />
+          <Route path="masters/periods" element={<TermsReasonsPeriodsAuditPage refreshKey={refreshKey} />} />
           <Route path="masters/orgs" element={<OrgsPage onSwitched={() => { reloadOrgs(); bump() }} />} />
           <Route path="Org" element={<OrgsPage onSwitched={() => { reloadOrgs(); bump() }} />} />
           <Route path="*" element={<Dashboard refreshKey={refreshKey} onOpenPartner={setOpenPartnerId} onNewStatement={() => trigger('newStatement')} />} />

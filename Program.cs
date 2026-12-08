@@ -28,6 +28,7 @@ builder.Services.AddDbContext<AppDbContext>(o =>
 });
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IReconService, ReconService>();
+builder.Services.AddScoped<IWave23ReconService, Wave23ReconService>();
 builder.Services.AddScoped<IReconExportService, ReconExportService>();
 builder.Services.AddSingleton<StartupSeedState>();
 builder.Services.Configure<ForwardedHeadersOptions>(o =>

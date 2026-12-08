@@ -118,14 +118,69 @@ export const api = {
 
   // Reports & Exports
   reconBi: () => req('/reports/recon-bi'),
+  dsoLeakageBi: () => req('/reports/dso-leakage-bi'),
+
+  // Wave 2 & 3: Importer, Dry-Run, Maker-Checker, Reversal, Credit Check, Portal
+  importStatements: (b) => req('/imports/statements', { method: 'POST', body: b }),
+  importBatches: (p) => req(`/imports/batches${qs(p)}`),
+  dryRunRule: (id) => req(`/tolerance-rules/${id}/dry-run`, { method: 'POST' }),
+  smartRunThreeWay: (ruleId) => req('/three-way/smart-run', { method: 'POST', body: { ruleId: ruleId || null } }),
+  proposeWriteOff: (id, b) => req(`/disputes/${id}/propose-writeoff`, { method: 'POST', body: b }),
+  approveWriteOff: (id, b) => req(`/disputes/${id}/approve-writeoff`, { method: 'POST', body: b }),
+  rejectWriteOff: (id, b) => req(`/disputes/${id}/reject-writeoff`, { method: 'POST', body: b }),
+  reverseLedger: (id, b) => req(`/ledger/${id}/reverse`, { method: 'POST', body: b }),
+  creditCheck: (partnerCode, orderAmount) => req(`/credit-check${qs({ partnerCode, orderAmount })}`),
+  issuePortalToken: (statementId, actor = 'recon_ops') => req(`/statements/${statementId}/issue-portal-token`, { method: 'POST', body: { actor } }),
+  portalStatement: (token) => req(`/portal/${encodeURIComponent(token)}`),
+  respondPortal: (token, b) => req(`/portal/${encodeURIComponent(token)}/respond`, { method: 'POST', body: b }),
+
+  // Wave 2 & 3 Masters
+  bankAccounts: (p) => req(`/bank-accounts${qs(p)}`),
+  createBankAccount: (b) => req('/bank-accounts', { method: 'POST', body: b }),
+  updateBankAccount: (id, b) => req(`/bank-accounts/${id}`, { method: 'PUT', body: b }),
+  deleteBankAccount: (id) => req(`/bank-accounts/${id}`, { method: 'DELETE' }),
+
+  marketplaceChannels: (p) => req(`/marketplace-channels${qs(p)}`),
+  createMarketplaceChannel: (b) => req('/marketplace-channels', { method: 'POST', body: b }),
+  updateMarketplaceChannel: (id, b) => req(`/marketplace-channels/${id}`, { method: 'PUT', body: b }),
+  deleteMarketplaceChannel: (id) => req(`/marketplace-channels/${id}`, { method: 'DELETE' }),
+
+  shippingCarriers: (p) => req(`/shipping-carriers${qs(p)}`),
+  createShippingCarrier: (b) => req('/shipping-carriers', { method: 'POST', body: b }),
+  updateShippingCarrier: (id, b) => req(`/shipping-carriers/${id}`, { method: 'PUT', body: b }),
+  deleteShippingCarrier: (id) => req(`/shipping-carriers/${id}`, { method: 'DELETE' }),
+
+  paymentTerms: (p) => req(`/payment-terms${qs(p)}`),
+  createPaymentTerm: (b) => req('/payment-terms', { method: 'POST', body: b }),
+  updatePaymentTerm: (id, b) => req(`/payment-terms/${id}`, { method: 'PUT', body: b }),
+  deletePaymentTerm: (id) => req(`/payment-terms/${id}`, { method: 'DELETE' }),
+
+  varianceReasons: (p) => req(`/variance-reasons${qs(p)}`),
+  createVarianceReason: (b) => req('/variance-reasons', { method: 'POST', body: b }),
+  updateVarianceReason: (id, b) => req(`/variance-reasons/${id}`, { method: 'PUT', body: b }),
+  deleteVarianceReason: (id) => req(`/variance-reasons/${id}`, { method: 'DELETE' }),
+
+  fiscalPeriods: (p) => req(`/fiscal-periods${qs(p)}`),
+  createFiscalPeriod: (b) => req('/fiscal-periods', { method: 'POST', body: b }),
+  closeFiscalPeriod: (id, b) => req(`/fiscal-periods/${id}/close`, { method: 'POST', body: b }),
+
+  nettingBatches: (p) => req(`/netting-batches${qs(p)}`),
+  createNettingBatch: (b) => req('/netting-batches', { method: 'POST', body: b }),
+  approveNettingBatch: (id, b) => req(`/netting-batches/${id}/approve`, { method: 'POST', body: b }),
+
+  auditLogs: (p) => req(`/audit-logs${qs(p)}`),
+
   exportExcelUrl: () => `${base}/export/reconcile.xlsx`,
   exportPdfUrl: (opts = {}) => `${base}/export/reconcile.pdf${qs(opts)}`,
   exportExcel: () => downloadFile(`${base}/export/reconcile.xlsx`, {}, 'MiniReconcile-DoiSoat.xlsx'),
   exportPdf: (opts = {}) => downloadFile(`${base}/export/reconcile.pdf${qs(opts)}`, {}, 'MiniReconcile-BienBan.pdf'),
+  exportConfirmationLetterPdf: (opts = {}) => downloadFile(`${base}/export/confirmation-letter.pdf${qs(opts)}`, {}, 'Thu-Xac-Nhan-Cong-No.pdf'),
   exportAgingExcel: () => downloadFile(`${base}/export/aging.xlsx`, {}, 'MiniReconcile-TuoiNo.xlsx'),
   exportAgingPdf: () => downloadFile(`${base}/export/aging.pdf`, {}, 'MiniReconcile-TuoiNo.pdf'),
   exportBiExcel: () => downloadFile(`${base}/export/bi.xlsx`, {}, 'MiniReconcile-BI.xlsx'),
   exportBiPdf: () => downloadFile(`${base}/export/bi.pdf`, {}, 'MiniReconcile-BI.pdf'),
+  exportLeakageBiExcel: () => downloadFile(`${base}/export/leakage-bi.xlsx`, {}, 'MiniReconcile-DSO-Leakage.xlsx'),
+  exportLeakageBiPdf: () => downloadFile(`${base}/export/leakage-bi.pdf`, {}, 'MiniReconcile-DSO-Leakage.pdf'),
   exportTableExcel: (payload) => downloadFile(`${base}/export/table.xlsx`, { method: 'POST', body: payload }, payload?.fileName || 'minireconcile-table.xlsx'),
   exportTablePdf: (payload) => downloadFile(`${base}/export/table.pdf`, { method: 'POST', body: payload }, payload?.fileName || 'minireconcile-table.pdf')
 }

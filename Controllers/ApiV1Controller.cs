@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Mvc;
 using MiniReconcile.Data;
 using MiniReconcile.Models;
@@ -8,8 +9,26 @@ namespace MiniReconcile.Controllers;
 [ApiController]
 [Route("api/v1")]
 [Produces("application/json")]
-public class ApiV1Controller(IReconService svc, ICache cache, ITenantContext tenant) : ControllerBase
+public class ApiV1Controller : ControllerBase
 {
+    private readonly IReconService svc;
+    private readonly ICache cache;
+    private readonly ITenantContext tenant;
+    private readonly IWave23ReconService? _w23;
+
+    public ApiV1Controller(IReconService svc, ICache cache, ITenantContext tenant)
+        : this(svc, cache, tenant, null) { }
+
+    [ActivatorUtilitiesConstructor]
+    public ApiV1Controller(IReconService svc, ICache cache, ITenantContext tenant, IWave23ReconService? w23)
+    {
+        this.svc = svc;
+        this.cache = cache;
+        this.tenant = tenant;
+        _w23 = w23;
+    }
+
+    private IWave23ReconService W23 => _w23 ?? throw new InvalidOperationException("Wave23 service is not registered.");
     [HttpGet("dashboard")]
     public async Task<IActionResult> Dashboard()
     {
@@ -72,7 +91,7 @@ public class ApiV1Controller(IReconService svc, ICache cache, ITenantContext ten
                 direction = (int)e.Direction, directionText = e.Direction.ToString(),
                 e.Amount, signed = e.Signed, e.DueDate, e.Note, e.ChannelCode,
                 matchStatus = (int)e.MatchStatus, matchStatusText = Ui.Match(e.MatchStatus).text,
-                frozen = e.StatementId != null
+                frozen = e.StatementId != null, e.IsReversal, e.ReversalOfEntryId, e.ApprovedBy
             })
         });
     }
@@ -545,6 +564,282 @@ public class ApiV1Controller(IReconService svc, ICache cache, ITenantContext ten
     [HttpGet("reports/recon-bi")]
     public async Task<IActionResult> ReconBi() => Ok(await svc.GetReconBiAsync());
 
+    [HttpGet("reports/dso-leakage-bi")]
+    public async Task<IActionResult> DsoLeakageBi() => Ok(await W23.GetDsoLeakageBiAsync());
+
+    // ── Wave 2 & 3: Importer, Dry-Run, Smart-Match, Maker-Checker, Portal, Masters ──
+    [HttpPost("imports/statements")]
+    public async Task<IActionResult> ImportStatements([FromBody] StatementImportReq req)
+    {
+        try
+        {
+            var res = await W23.ImportStatementsAsync(req);
+            await cache.RemoveByPrefixAsync($"recon:dash:{tenant.OrgId}");
+            return Ok(res);
+        }
+        catch (InvalidOperationException ex) { return BadRequest(new { error = ex.Message }); }
+    }
+
+    [HttpGet("imports/batches")]
+    public async Task<IActionResult> ImportBatches([FromQuery] string? sourceType = null, [FromQuery] string? q = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
+        => Ok(await W23.GetImportBatchesAsync(sourceType, q, page, pageSize));
+
+    [HttpPost("tolerance-rules/{id:int}/dry-run")]
+    public async Task<IActionResult> DryRunRule(int id)
+    {
+        try { return Ok(await W23.DryRunRuleAsync(id)); }
+        catch (InvalidOperationException ex) { return BadRequest(new { error = ex.Message }); }
+    }
+
+    [HttpPost("three-way/smart-run")]
+    public async Task<IActionResult> SmartRunThreeWay([FromBody] RunThreeWayReq? r = null)
+    {
+        var res = await W23.RunSmartThreeWayMatchAsync(r?.RuleId);
+        await cache.RemoveByPrefixAsync($"recon:dash:{tenant.OrgId}");
+        return Ok(res);
+    }
+
+    [HttpPost("disputes/{id:int}/propose-writeoff")]
+    public async Task<IActionResult> ProposeWriteOff(int id, [FromBody] WriteOffProposeReq r)
+    {
+        var (ok, msg, t) = await W23.ProposeWriteOffAsync(id, r.GlCode ?? "6425", r.Amount, r.Note, r.MakerId ?? "recon_maker");
+        return ok ? Ok(new { ok, msg, ticket = ToDisputeDto(t!) }) : BadRequest(new { error = msg });
+    }
+
+    [HttpPost("disputes/{id:int}/approve-writeoff")]
+    public async Task<IActionResult> ApproveWriteOff(int id, [FromBody] WriteOffApproveReq r)
+    {
+        var (ok, msg, t) = await W23.ApproveWriteOffAsync(id, r.CheckerId ?? "", r.Note);
+        if (ok) await cache.RemoveByPrefixAsync($"recon:dash:{tenant.OrgId}");
+        return ok ? Ok(new { ok, msg, ticket = ToDisputeDto(t!) }) : BadRequest(new { error = msg });
+    }
+
+    [HttpPost("disputes/{id:int}/reject-writeoff")]
+    public async Task<IActionResult> RejectWriteOff(int id, [FromBody] WriteOffApproveReq r)
+    {
+        var (ok, msg, t) = await W23.RejectWriteOffAsync(id, r.CheckerId ?? "", r.Note);
+        return ok ? Ok(new { ok, msg, ticket = ToDisputeDto(t!) }) : BadRequest(new { error = msg });
+    }
+
+    [HttpPost("ledger/{id:int}/reverse")]
+    public async Task<IActionResult> ReverseLedger(int id, [FromBody] ReverseLedgerReq? r = null)
+    {
+        var (ok, msg, rev) = await W23.ReverseLedgerEntryAsync(id, r?.Actor ?? "chief_acc", r?.Reason);
+        if (ok) await cache.RemoveByPrefixAsync($"recon:dash:{tenant.OrgId}");
+        return ok ? Ok(new { ok, msg, id = rev!.Id, docNo = rev.DocNo }) : BadRequest(new { error = msg });
+    }
+
+    [HttpGet("credit-check")]
+    public async Task<IActionResult> CreditCheck([FromQuery] string partnerCode, [FromQuery] decimal orderAmount = 0m)
+    {
+        var res = await W23.CheckPartnerCreditAsync(partnerCode, orderAmount);
+        return res == null ? NotFound(new { error = "Không tìm thấy đối tác." }) : Ok(res);
+    }
+
+    [HttpPost("statements/{id:int}/issue-portal-token")]
+    public async Task<IActionResult> IssuePortalToken(int id, [FromBody] PortalActorReq? r = null)
+    {
+        var (ok, msg, tok) = await W23.IssuePortalTokenAsync(id, r?.Actor ?? "recon_ops");
+        return ok ? Ok(new { ok, msg, data = tok }) : BadRequest(new { error = msg });
+    }
+
+    [HttpGet("portal/{token}")]
+    public async Task<IActionResult> GetPortalStatement(string token)
+    {
+        var view = await W23.GetPortalStatementAsync(token);
+        return view == null ? NotFound(new { error = "Liên kết Portal không tồn tại." }) : Ok(view);
+    }
+
+    [HttpPost("portal/{token}/respond")]
+    public async Task<IActionResult> RespondPortalStatement(string token, [FromBody] PortalRespondReq r)
+    {
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var (ok, msg, view) = await W23.RespondPortalStatementAsync(token, r.OtpCode ?? "", r.Confirm, r.DisputeNote, ip);
+        if (ok) await cache.RemoveByPrefixAsync($"recon:dash:{tenant.OrgId}");
+        return ok ? Ok(new { ok, msg, data = view }) : BadRequest(new { error = msg });
+    }
+
+    // Bank Accounts Master
+    [HttpGet("bank-accounts")]
+    public async Task<IActionResult> BankAccounts([FromQuery] string? q = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
+        => Ok(await W23.GetBankAccountsAsync(q, page, pageSize));
+
+    [HttpPost("bank-accounts")]
+    public async Task<IActionResult> CreateBankAccount([FromBody] BankAccount input)
+    {
+        input.Id = 0;
+        var (ok, msg, row) = await W23.SaveBankAccountAsync(input);
+        return ok ? Ok(new { ok, msg, row }) : BadRequest(new { error = msg });
+    }
+
+    [HttpPut("bank-accounts/{id:int}")]
+    public async Task<IActionResult> UpdateBankAccount(int id, [FromBody] BankAccount input)
+    {
+        input.Id = id;
+        var (ok, msg, row) = await W23.SaveBankAccountAsync(input);
+        return ok ? Ok(new { ok, msg, row }) : BadRequest(new { error = msg });
+    }
+
+    [HttpDelete("bank-accounts/{id:int}")]
+    public async Task<IActionResult> DeleteBankAccount(int id)
+    {
+        var (ok, msg) = await W23.DeleteBankAccountAsync(id);
+        return ok ? Ok(new { ok, msg }) : BadRequest(new { error = msg });
+    }
+
+    // Marketplace Channels Master
+    [HttpGet("marketplace-channels")]
+    public async Task<IActionResult> MarketplaceChannels([FromQuery] string? q = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
+        => Ok(await W23.GetMarketplaceChannelsAsync(q, page, pageSize));
+
+    [HttpPost("marketplace-channels")]
+    public async Task<IActionResult> CreateMarketplaceChannel([FromBody] MarketplaceChannel input)
+    {
+        input.Id = 0;
+        var (ok, msg, row) = await W23.SaveMarketplaceChannelAsync(input);
+        return ok ? Ok(new { ok, msg, row }) : BadRequest(new { error = msg });
+    }
+
+    [HttpPut("marketplace-channels/{id:int}")]
+    public async Task<IActionResult> UpdateMarketplaceChannel(int id, [FromBody] MarketplaceChannel input)
+    {
+        input.Id = id;
+        var (ok, msg, row) = await W23.SaveMarketplaceChannelAsync(input);
+        return ok ? Ok(new { ok, msg, row }) : BadRequest(new { error = msg });
+    }
+
+    [HttpDelete("marketplace-channels/{id:int}")]
+    public async Task<IActionResult> DeleteMarketplaceChannel(int id)
+    {
+        var (ok, msg) = await W23.DeleteMarketplaceChannelAsync(id);
+        return ok ? Ok(new { ok, msg }) : BadRequest(new { error = msg });
+    }
+
+    // Shipping Carriers Master
+    [HttpGet("shipping-carriers")]
+    public async Task<IActionResult> ShippingCarriers([FromQuery] string? q = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
+        => Ok(await W23.GetShippingCarriersAsync(q, page, pageSize));
+
+    [HttpPost("shipping-carriers")]
+    public async Task<IActionResult> CreateShippingCarrier([FromBody] ShippingCarrier input)
+    {
+        input.Id = 0;
+        var (ok, msg, row) = await W23.SaveShippingCarrierAsync(input);
+        return ok ? Ok(new { ok, msg, row }) : BadRequest(new { error = msg });
+    }
+
+    [HttpPut("shipping-carriers/{id:int}")]
+    public async Task<IActionResult> UpdateShippingCarrier(int id, [FromBody] ShippingCarrier input)
+    {
+        input.Id = id;
+        var (ok, msg, row) = await W23.SaveShippingCarrierAsync(input);
+        return ok ? Ok(new { ok, msg, row }) : BadRequest(new { error = msg });
+    }
+
+    [HttpDelete("shipping-carriers/{id:int}")]
+    public async Task<IActionResult> DeleteShippingCarrier(int id)
+    {
+        var (ok, msg) = await W23.DeleteShippingCarrierAsync(id);
+        return ok ? Ok(new { ok, msg }) : BadRequest(new { error = msg });
+    }
+
+    // Payment Terms & Variance Reasons
+    [HttpGet("payment-terms")]
+    public async Task<IActionResult> PaymentTerms([FromQuery] string? q = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
+        => Ok(await W23.GetPaymentTermsAsync(q, page, pageSize));
+
+    [HttpPost("payment-terms")]
+    public async Task<IActionResult> CreatePaymentTerm([FromBody] PaymentTerm input)
+    {
+        input.Id = 0;
+        var (ok, msg, row) = await W23.SavePaymentTermAsync(input);
+        return ok ? Ok(new { ok, msg, row }) : BadRequest(new { error = msg });
+    }
+
+    [HttpPut("payment-terms/{id:int}")]
+    public async Task<IActionResult> UpdatePaymentTerm(int id, [FromBody] PaymentTerm input)
+    {
+        input.Id = id;
+        var (ok, msg, row) = await W23.SavePaymentTermAsync(input);
+        return ok ? Ok(new { ok, msg, row }) : BadRequest(new { error = msg });
+    }
+
+    [HttpDelete("payment-terms/{id:int}")]
+    public async Task<IActionResult> DeletePaymentTerm(int id)
+    {
+        var (ok, msg) = await W23.DeletePaymentTermAsync(id);
+        return ok ? Ok(new { ok, msg }) : BadRequest(new { error = msg });
+    }
+
+    [HttpGet("variance-reasons")]
+    public async Task<IActionResult> VarianceReasons([FromQuery] string? q = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
+        => Ok(await W23.GetVarianceReasonsAsync(q, page, pageSize));
+
+    [HttpPost("variance-reasons")]
+    public async Task<IActionResult> CreateVarianceReason([FromBody] VarianceReasonCode input)
+    {
+        input.Id = 0;
+        var (ok, msg, row) = await W23.SaveVarianceReasonAsync(input);
+        return ok ? Ok(new { ok, msg, row }) : BadRequest(new { error = msg });
+    }
+
+    [HttpPut("variance-reasons/{id:int}")]
+    public async Task<IActionResult> UpdateVarianceReason(int id, [FromBody] VarianceReasonCode input)
+    {
+        input.Id = id;
+        var (ok, msg, row) = await W23.SaveVarianceReasonAsync(input);
+        return ok ? Ok(new { ok, msg, row }) : BadRequest(new { error = msg });
+    }
+
+    [HttpDelete("variance-reasons/{id:int}")]
+    public async Task<IActionResult> DeleteVarianceReason(int id)
+    {
+        var (ok, msg) = await W23.DeleteVarianceReasonAsync(id);
+        return ok ? Ok(new { ok, msg }) : BadRequest(new { error = msg });
+    }
+
+    // Fiscal Periods, Netting & Audit Logs
+    [HttpGet("fiscal-periods")]
+    public async Task<IActionResult> FiscalPeriods([FromQuery] string? q = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
+        => Ok(await W23.GetFiscalPeriodsAsync(q, page, pageSize));
+
+    [HttpPost("fiscal-periods")]
+    public async Task<IActionResult> CreateFiscalPeriod([FromBody] FiscalPeriod input)
+    {
+        var (ok, msg, row) = await W23.SaveFiscalPeriodAsync(input);
+        return ok ? Ok(new { ok, msg, row }) : BadRequest(new { error = msg });
+    }
+
+    [HttpPost("fiscal-periods/{id:int}/close")]
+    public async Task<IActionResult> CloseFiscalPeriod(int id, [FromBody] PeriodCloseReq r)
+    {
+        var (ok, msg, row) = await W23.CloseFiscalPeriodAsync(id, r.ToStatus ?? "SoftClosed", r.Actor ?? "chief_acc", r.Reason);
+        return ok ? Ok(new { ok, msg, row }) : BadRequest(new { error = msg });
+    }
+
+    [HttpGet("netting-batches")]
+    public async Task<IActionResult> NettingBatches([FromQuery] string? q = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
+        => Ok(await W23.GetNettingBatchesAsync(q, page, pageSize));
+
+    [HttpPost("netting-batches")]
+    public async Task<IActionResult> CreateNettingBatch([FromBody] NettingReq r)
+    {
+        var (ok, msg, row) = await W23.CreateNettingBatchAsync(r.PartnerId, r.Amount, r.MakerId ?? "arap_acc", r.Notes);
+        return ok ? Ok(new { ok, msg, row }) : BadRequest(new { error = msg });
+    }
+
+    [HttpPost("netting-batches/{id:int}/approve")]
+    public async Task<IActionResult> ApproveNettingBatch(int id, [FromBody] WriteOffApproveReq r)
+    {
+        var (ok, msg, row) = await W23.ApproveNettingBatchAsync(id, r.CheckerId ?? "");
+        if (ok) await cache.RemoveByPrefixAsync($"recon:dash:{tenant.OrgId}");
+        return ok ? Ok(new { ok, msg, row }) : BadRequest(new { error = msg });
+    }
+
+    [HttpGet("audit-logs")]
+    public async Task<IActionResult> AuditLogs([FromQuery] string? q = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
+        => Ok(await W23.GetAuditLogsAsync(q, page, pageSize));
+
     private static string MaskKey(string key) => string.IsNullOrEmpty(key) ? "" : key.Length <= 8 ? "****" : $"{key[..Math.Min(6, key.Length)]}****{key[^4..]}";
 
     private static object ToDisputeDto(DisputeTicket d) => new
@@ -555,10 +850,19 @@ public class ApiV1Controller(IReconService svc, ICache cache, ITenantContext ten
         d.DiscrepancyAmount, d.ReasonCode,
         status = (int)d.Status, statusText = Ui.Dispute(d.Status).text, statusCss = Ui.Dispute(d.Status).css,
         d.SlaDueAt, isSlaBreached = d.Status is not DisputeStatus.Resolved and not DisputeStatus.WriteOff && d.SlaDueAt < DateTime.UtcNow,
-        d.AssignedTo, d.WriteOffGlCode, d.ResolutionNote, d.ActivityLogJson,
-        d.ResolvedAt, d.CreatedAt, d.UpdatedAt
+        d.AssignedTo, d.WriteOffGlCode, d.ResolutionNote,
+        d.ApprovalStatus, d.MakerId, d.CheckerId, d.ProposedWriteOffGl, d.ProposedAmount, d.AdjustmentEntryId,
+        d.ActivityLogJson, d.ResolvedAt, d.CreatedAt, d.UpdatedAt
     };
 }
+
+public class WriteOffProposeReq { public string? GlCode { get; set; } public decimal Amount { get; set; } public string? Note { get; set; } public string? MakerId { get; set; } }
+public class WriteOffApproveReq { public string? CheckerId { get; set; } public string? Note { get; set; } }
+public class ReverseLedgerReq { public string? Actor { get; set; } public string? Reason { get; set; } }
+public class PortalActorReq { public string? Actor { get; set; } }
+public class PortalRespondReq { public string? OtpCode { get; set; } public bool Confirm { get; set; } public string? DisputeNote { get; set; } }
+public class PeriodCloseReq { public string? ToStatus { get; set; } public string? Actor { get; set; } public string? Reason { get; set; } }
+public class NettingReq { public int PartnerId { get; set; } public decimal Amount { get; set; } public string? MakerId { get; set; } public string? Notes { get; set; } }
 
 public record AgingDto(decimal Current, decimal B1_30, decimal B31_60, decimal B61_90, decimal Over90)
 {
