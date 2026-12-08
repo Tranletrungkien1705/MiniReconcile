@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Routes, Route, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from './api'
 import { Flash, Icon } from './components/Ui'
+import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer'
+import { VinaConsentCheckbox, submitVinaConsent, validateVinaConsentState } from './vinacore-ui/components/VinaConsentCheckbox'
 import { Dashboard, AgingPage } from './pages/DashboardAging'
 import { ThreeWayPage, DisputesPage } from './pages/ThreeWayDisputes'
 import { PartnersPage, PartnerDrawer, PartnerFormModal, StatementsPage, StatementDrawer, StatementForm } from './pages/PartnersStatements'
@@ -51,13 +53,18 @@ const MODULES = [
 
 const ALL_SUBS = MODULES.flatMap(m => m.subs)
 
-function Layout({ orgState, onTrigger, flash }) {
+function Layout({ orgState, onTrigger, flash, onOpenConsent }) {
   const loc = useLocation()
   const nav = useNavigate()
   const [collapsed, setCollapsed] = useState(false)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [subFilter, setSubFilter] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
   const [cmdQ, setCmdQ] = useState('')
+
+  useEffect(() => {
+    setMobileNavOpen(false)
+  }, [loc.pathname])
 
   const activeMod = useMemo(() => MODULES.find(m => m.match(loc.pathname)) || MODULES[0], [loc.pathname])
   const activeSub = useMemo(() => ALL_SUBS.find(s => loc.pathname.toLowerCase() === s.to.toLowerCase()) || activeMod.subs[0], [activeMod, loc.pathname])
@@ -102,7 +109,15 @@ function Layout({ orgState, onTrigger, flash }) {
   return (
     <div className="vc-shell">
       <header className="vc-topbar">
-        <div className="vc-brand" onClick={() => nav('/')}>
+        <button
+          type="button"
+          className="vc-hamburger-btn rec-hamburger-btn"
+          aria-label="Mở menu điều hướng"
+          onClick={() => setMobileNavOpen(v => !v)}
+        >
+          ☰
+        </button>
+        <div className="vc-brand" onClick={() => { nav('/'); setMobileNavOpen(false) }}>
           <div className="vc-brand-mark"><Icon name="brand" size={18} /></div>
           <div>
             <div className="vc-brand-name">MiniReconcile</div>
@@ -139,11 +154,25 @@ function Layout({ orgState, onTrigger, flash }) {
         </div>
       </header>
 
+      {mobileNavOpen ? (
+        <div className="vc-mobile-backdrop" onClick={() => setMobileNavOpen(false)} />
+      ) : null}
+
       <div className="vc-body">
-        <aside className={`vc-sidebar ${collapsed ? 'collapsed' : ''}`}>
+        <aside className={`vc-sidebar ${collapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}>
           <div className="vc-sidebar-head">
             <span className="vc-sidebar-title">Nghiệp vụ &amp; Master</span>
-            <button type="button" className="vc-collapse-btn" onClick={() => setCollapsed(v => !v)} aria-label="Thu gọn menu"><Icon name="menu" size={15} /></button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <button type="button" className="vc-collapse-btn" onClick={() => setCollapsed(v => !v)} aria-label="Thu gọn menu"><Icon name="menu" size={15} /></button>
+              <button
+                type="button"
+                className="vc-sidebar-close rec-mobile-close"
+                aria-label="Đóng menu"
+                onClick={() => setMobileNavOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
           </div>
           <div className="vc-sidebar-search"><input placeholder="Lọc chức năng / Master..." value={subFilter} onChange={e => setSubFilter(e.target.value)} /></div>
           <nav className="vc-subnav" aria-label="Menu chức năng">
@@ -159,7 +188,16 @@ function Layout({ orgState, onTrigger, flash }) {
               )
             })}
           </nav>
-          <div className="vc-sidebar-foot"><span>3-Way · TT48</span><span className="badge primary">PRO</span></div>
+          <div className="vc-sidebar-foot">
+            <button
+              type="button"
+              className="btn xs ghost"
+              onClick={() => { onOpenConsent(); setMobileNavOpen(false) }}
+            >
+              NĐ 13/2023
+            </button>
+            <span className="badge primary">TT48 · PRO</span>
+          </div>
         </aside>
 
         <main className="vc-main">
@@ -207,6 +245,42 @@ export default function App() {
   const [showStmtForm, setShowStmtForm] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
   const [flash, setFlash] = useState(null)
+  const [showConsent, setShowConsent] = useState(false)
+  const [consentState, setConsentState] = useState({
+    consentProfileAndLogin: false,
+    consentPreferencesAndAiHistory: true
+  })
+  const [consentErr, setConsentErr] = useState('')
+  const [consentDone, setConsentDone] = useState('')
+  const [consentBusy, setConsentBusy] = useState(false)
+
+  const handleSaveConsent = async (e) => {
+    e.preventDefault()
+    const check = validateVinaConsentState(consentState.consentProfileAndLogin)
+    if (!check.valid) {
+      setConsentErr(check.message)
+      return
+    }
+    setConsentBusy(true)
+    setConsentErr('')
+    try {
+      await submitVinaConsent('', {
+        userId: 'recon_specialist',
+        email: 'doisoat@minireconcile.vn',
+        fullName: 'Kế toán Công nợ & Đối soát 3PL',
+        phone: '0904848202',
+        role: 'ArApAccountant',
+        systemCode: 'MiniReconcile',
+        consentProfileAndLogin: consentState.consentProfileAndLogin,
+        consentPreferencesAndAiHistory: consentState.consentPreferencesAndAiHistory
+      })
+      setConsentDone('Đã lưu đồng thuận NĐ 13/2023/NĐ-CP vào hệ thống kiểm toán.')
+    } catch (ex) {
+      setConsentErr(ex?.message || 'Không thể lưu đồng thuận.')
+    } finally {
+      setConsentBusy(false)
+    }
+  }
 
   const reloadOrgs = () => api.orgs().then(r => setOrgState(r.data)).catch(() => {})
   useEffect(() => { reloadOrgs() }, [])
@@ -221,7 +295,7 @@ export default function App() {
   return (
     <>
       <Routes>
-        <Route path="/" element={<Layout orgState={orgState} onTrigger={trigger} flash={flash} />}>
+        <Route path="/" element={<Layout orgState={orgState} onTrigger={trigger} flash={flash} onOpenConsent={() => { setConsentErr(''); setConsentDone(''); setShowConsent(true) }} />}>
           <Route index element={<Dashboard refreshKey={refreshKey} onOpenPartner={setOpenPartnerId} onNewStatement={() => trigger('newStatement')} />} />
           <Route path="aging" element={<AgingPage refreshKey={refreshKey} />} />
           <Route path="Aging" element={<AgingPage refreshKey={refreshKey} />} />
@@ -248,6 +322,51 @@ export default function App() {
       {openStmtId && <StatementDrawer id={openStmtId} onClose={() => setOpenStmtId(null)} onChanged={bump} />}
       {showPartnerForm && <PartnerFormModal onClose={() => setShowPartnerForm(false)} onSaved={m => { setShowPartnerForm(false); notify(m) }} />}
       {showStmtForm && <StatementForm initialPartnerId={stmtPartnerInit} onClose={() => setShowStmtForm(false)} onSaved={m => { setShowStmtForm(false); notify(m) }} />}
+
+      {showConsent ? (
+        <div className="vc-modal-backdrop" role="dialog" aria-modal="true" aria-label="Đồng thuận Dữ liệu Cá nhân NĐ 13/2023" onClick={() => setShowConsent(false)}>
+          <div className="vc-modal" onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <h3 style={{ margin: 0, fontSize: 17, color: '#0f172a' }}>
+                Quyền riêng tư &amp; Đồng thuận NĐ 13/2023/NĐ-CP
+              </h3>
+              <button type="button" className="btn xs ghost" onClick={() => setShowConsent(false)}>Đóng</button>
+            </div>
+            <p className="muted" style={{ marginTop: 0 }}>
+              Quản lý đồng thuận lưu trữ thông tin chuyên viên đối soát công nợ và lịch sử hội thoại ReconcileCopilot.
+            </p>
+            <form onSubmit={handleSaveConsent}>
+              <VinaConsentCheckbox
+                consentProfileAndLogin={consentState.consentProfileAndLogin}
+                consentPreferencesAndAiHistory={consentState.consentPreferencesAndAiHistory}
+                onChange={setConsentState}
+                showError={Boolean(consentErr)}
+              />
+              {consentErr ? <div className="flash err" style={{ marginTop: 10 }}>{consentErr}</div> : null}
+              {consentDone ? <div className="flash ok" style={{ marginTop: 10 }}>{consentDone}</div> : null}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+                <button type="button" className="btn ghost" onClick={() => setShowConsent(false)}>Đóng</button>
+                <button type="submit" className="btn" disabled={consentBusy || !consentState.consentProfileAndLogin}>
+                  {consentBusy ? 'Đang lưu...' : 'Xác nhận Đồng thuận'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      <VinaCopilotDrawer
+        botName="ReconcileCopilot"
+        roleLabel="Kế toán công nợ & Đối soát 3PL"
+        suggestedPrompts={[
+          'Tổng hợp tuổi nợ AR/AP quá hạn và dự phòng TT48',
+          'Danh sách tranh chấp và sai lệch đang mở',
+          'Kiểm tra hạn mức tín dụng đối tác',
+          'Chạy đối soát 3 chiều tự động ngay'
+        ]}
+        welcomeMessage="Xin chào! Tôi là ReconcileCopilot — trợ lý AI Đối soát 3 Chiều & Công nợ AR/AP TT48. Tôi có thể kiểm tra tuổi nợ quá hạn, danh sách tranh chấp, hạn mức tín dụng đối tác hoặc chạy khớp lệnh 3 chiều (qua Thẻ Xác Nhận)."
+        onActionConfirmed={() => bump()}
+      />
     </>
   )
 }
