@@ -56,20 +56,9 @@ body {
 .vc-brand-name { font-size: 14.5px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; }
 .vc-brand-sub { font-size: 10px; color: rgba(255,255,255,0.8); font-weight: 500; white-space: nowrap; }
 
-.vc-top-tabs { display: flex; align-items: stretch; gap: 2px; height: 100%; overflow-x: auto; flex: 1; padding: 0 4px; scrollbar-width: none; }
-.vc-top-tabs::-webkit-scrollbar { display: none; }
-.vc-top-tab {
-  border: none; background: transparent; color: rgba(255,255,255,0.86);
-  padding: 0 9px; font-family: inherit; font-size: 12.5px; font-weight: 600;
-  cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
-  position: relative; transition: color .14s, background .14s; text-decoration: none;
-}
-.vc-top-tab:hover { color: #fff; background: rgba(255,255,255,0.1); }
-.vc-top-tab.active { color: #fff; font-weight: 700; }
-.vc-top-tab.active::after {
-  content: ''; position: absolute; left: 8px; right: 8px; bottom: 0; height: 3px;
-  background: #ffffff; border-radius: 3px 3px 0 0;
-}
+.vc-top-context { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; padding: 0 12px; overflow: hidden; }
+.vc-top-crumb-group { font-size: 12px; color: rgba(255,255,255,0.75); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vc-top-crumb-page { font-size: 13px; color: #fff; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .vc-top-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .vc-top-btn {
@@ -79,6 +68,13 @@ body {
   text-decoration: none; transition: background .14s; white-space: nowrap;
 }
 .vc-top-btn:hover { background: rgba(255,255,255,0.22); }
+.vc-top-btn.export { background: rgba(255,255,255,0.18); border-color: rgba(255,255,255,0.36); }
+.vc-top-btn.sso { background: #ffffff; color: var(--brand); border-color: #ffffff; font-weight: 700; }
+.vc-top-btn.sso:hover { background: #eef2ff; color: var(--brand-hover); }
+.vc-sso-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px 3px 9px; border-radius: 999px; background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.28); font-size: 12px; font-weight: 600; color: #fff; white-space: nowrap; }
+.vc-sso-tenant { padding: 1px 6px; border-radius: 999px; background: rgba(255,255,255,0.22); font-size: 11px; font-weight: 700; }
+.vc-sso-logout { border: none; background: rgba(15,23,42,0.22); color: #fff; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; cursor: pointer; font-family: inherit; }
+.vc-sso-logout:hover { background: rgba(15,23,42,0.38); }
 .vc-org-select {
   width: auto; max-width: 185px; padding: 5px 8px; font-size: 12px; font-weight: 600;
   border-radius: 8px; border: 1px solid rgba(255,255,255,0.3);
@@ -310,26 +306,19 @@ tbody tr.clickable:hover { background: var(--brand-soft); }
     flex-wrap: wrap;
   }
   .vc-brand-sub,
-  .vc-kbd {
+  .vc-kbd,
+  .vc-top-context {
     display: none;
-  }
-  .vc-top-tabs {
-    order: 3;
-    flex: 1 0 100%;
-    padding: 4px 0 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.16);
   }
   .vc-top-right {
     margin-left: auto;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 5px;
+    justify-content: flex-end;
   }
   .vc-org-select {
     max-width: 118px;
     font-size: 11.5px;
-  }
-  .vc-top-btn span {
-    display: none;
   }
   .vc-subbar {
     padding: 10px 12px;

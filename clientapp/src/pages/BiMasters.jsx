@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { api, fmtDate, fmtMoney } from '../api'
 import { Badge, Field, Flash, Icon, Modal, Pager } from '../components/Ui'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext'
 
 export function ReconBiPage({ refreshKey }) {
   const [bi, setBi] = useState(null)
   const [dsoBi, setDsoBi] = useState(null)
+  const [reportMode, setReportMode] = useState('bi')
   const [msg, setMsg] = useState(null)
 
   useEffect(() => {
@@ -12,6 +14,16 @@ export function ReconBiPage({ refreshKey }) {
       .then(([r1, r2]) => { setBi(r1.data); setDsoBi(r2.data) })
       .catch(e => setMsg({ ok: false, text: e.message }))
   }, [refreshKey])
+
+  const biExport = useMemo(() => ({
+    title: reportMode === 'leakage'
+      ? 'Báo cáo DSO/CEI, Rò rỉ Sàn TMĐT & Cầu Bank 112'
+      : 'Báo cáo Reconciliation BI — Đối soát 3 Chiều & Rủi ro Tuổi nợ',
+    fileNameBase: reportMode === 'leakage' ? 'MiniReconcile-DSO-Leakage' : 'MiniReconcile-BI',
+    onExportExcel: () => reportMode === 'leakage' ? api.exportLeakageBiExcel() : api.exportBiExcel(),
+    onExportPdf: () => reportMode === 'leakage' ? api.exportLeakageBiPdf() : api.exportBiPdf()
+  }), [reportMode])
+  useVinaPageExport(biExport, [biExport])
 
   if (msg && !bi) return <Flash msg={msg} />
   if (!bi) return <div className="card"><p className="muted">Đang tổng hợp báo cáo Reconciliation BI...</p></div>
@@ -35,11 +47,9 @@ export function ReconBiPage({ refreshKey }) {
             <h1 className="card-title">Báo cáo Reconciliation BI — Đối soát 3 Chiều, DSO/CEI &amp; Rò rỉ Doanh thu</h1>
             <div className="muted">Phân tích STP Auto-Match đa kênh, Waterfall 7 lớp Sàn TMĐT, COD SLA, Cầu Bank 112 &amp; Dự báo dòng tiền 90 ngày</div>
           </div>
-          <div className="row">
-            <button type="button" className="btn ghost sm" onClick={() => api.exportBiExcel().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="file" size={14} /> Xuất BI Excel (.xlsx)</button>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportBiPdf().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="printer" size={14} /> Xuất BI PDF</button>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportLeakageBiExcel().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="file" size={14} /> DSO/Leakage Excel</button>
-            <button type="button" className="btn sm" onClick={() => api.exportLeakageBiPdf().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="printer" size={14} /> DSO/Leakage PDF</button>
+          <div className="tabs" style={{ marginBottom: 0 }}>
+            <button type="button" className={`tab-btn ${reportMode === 'bi' ? 'active' : ''}`} onClick={() => setReportMode('bi')}>BI Đối soát 3 Chiều</button>
+            <button type="button" className={`tab-btn ${reportMode === 'leakage' ? 'active' : ''}`} onClick={() => setReportMode('leakage')}>DSO · Rò rỉ · Cầu 112</button>
           </div>
         </div>
 
@@ -292,6 +302,22 @@ export function ToleranceRulesPage() {
   }
 
   const rows = data.items || []
+  const tolExport = useMemo(() => ({
+    title: 'Quy tắc Ngưỡng Dung sai Khớp lệnh 3 Chiều',
+    fileNameBase: 'MiniReconcile-ToleranceRules',
+    onExportExcel: () => api.exportTableExcel({
+      title: 'Quy tắc Dung sai', fileName: 'MiniReconcile-ToleranceRules.xlsx',
+      headers: ['Ưu tiên', 'Mã Rule', 'Tên quy tắc', 'Phạm vi', 'Dung sai VND', 'Dung sai %', 'Cửa sổ ngày', 'TK Phí'],
+      rows: rows.map(r => [r.priority, r.code, r.name, r.scope, r.maxAmountToleranceVnd, r.maxPctTolerance, r.dateWindowDays, r.glAccountCode])
+    }),
+    onExportPdf: () => api.exportTablePdf({
+      title: 'QUY TẮC NGƯỠNG DUNG SAI KHỚP LỆNH', fileName: 'MiniReconcile-ToleranceRules.pdf',
+      headers: ['Ưu tiên', 'Mã Rule', 'Tên quy tắc', 'Phạm vi', 'Dung sai VND', 'TK Phí'],
+      rows: rows.map(r => [`#${r.priority}`, r.code, r.name, r.scope, fmtMoney(r.maxAmountToleranceVnd), r.glAccountCode])
+    })
+  }), [rows])
+  useVinaPageExport(tolExport, [tolExport])
+
   return (
     <>
       <Flash msg={msg} />
@@ -302,16 +328,6 @@ export function ToleranceRulesPage() {
             <div className="muted">Cấu hình sai số VND, tỷ lệ %, cửa sổ lệch ngày, chạy thử Dry-Run không ghi DB và tài khoản tự hạch toán phí</div>
           </div>
           <div className="row">
-            <button type="button" className="btn ghost sm" onClick={() => api.exportTableExcel({
-              title: 'Quy tac Dung sai', fileName: 'MiniReconcile-ToleranceRules.xlsx',
-              headers: ['Ưu tiên', 'Mã Rule', 'Tên quy tắc', 'Phạm vi', 'Dung sai VND', 'Dung sai %', 'Cửa sổ ngày', 'TK Phí'],
-              rows: rows.map(r => [r.priority, r.code, r.name, r.scope, r.maxAmountToleranceVnd, r.maxPctTolerance, r.dateWindowDays, r.glAccountCode])
-            })}><Icon name="file" size={14} /> Xuất Excel (.xlsx)</button>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf({
-              title: 'QUY TẮC NGƯỠNG DUNG SAI KHỚP LỆNH', fileName: 'MiniReconcile-ToleranceRules.pdf',
-              headers: ['Ưu tiên', 'Mã Rule', 'Tên quy tắc', 'Phạm vi', 'Dung sai VND', 'TK Phí'],
-              rows: rows.map(r => [`#${r.priority}`, r.code, r.name, r.scope, fmtMoney(r.maxAmountToleranceVnd), r.glAccountCode])
-            })}><Icon name="printer" size={14} /> In / Tải PDF</button>
             <button type="button" className="btn sm" onClick={() => setModal({ code: '', name: '', scope: 'All', priority: 1, maxAmountToleranceVnd: 5000, maxPctTolerance: 0.5, dateWindowDays: 3, autoWriteOffFeeDiff: true, glAccountCode: '6425', isActive: true })}><Icon name="plus" size={14} /> Thêm quy tắc</button>
           </div>
         </div>
@@ -440,6 +456,23 @@ export function OrgsPage({ onSwitched }) {
     } catch (e) { setMsg({ ok: false, text: e.message }) }
   }
 
+  const orgItems = data.items || []
+  const orgExport = useMemo(() => ({
+    title: 'Danh sách Tổ chức & Pháp nhân (Multi-Tenant)',
+    fileNameBase: 'MiniReconcile-Orgs',
+    onExportExcel: () => api.exportTableExcel({
+      title: 'Danh sách Tổ chức', fileName: 'MiniReconcile-Orgs.xlsx',
+      headers: ['Mã Org', 'Tên đơn vị', 'MST', 'Chế độ KT', 'Trạng thái'],
+      rows: orgItems.map(o => [o.code || 'HQ-HN', o.name, o.taxCode || '', o.accountingStandard, o.isActive ? 'Hoạt động' : 'Tạm khóa'])
+    }),
+    onExportPdf: () => api.exportTablePdf({
+      title: 'DANH SÁCH PHÁP NHÂN / MULTI-TENANT', fileName: 'MiniReconcile-Orgs.pdf',
+      headers: ['Mã Org', 'Tên đơn vị', 'MST', 'Chế độ KT'],
+      rows: orgItems.map(o => [o.code || 'HQ-HN', o.name, o.taxCode || '—', o.accountingStandard])
+    })
+  }), [orgItems])
+  useVinaPageExport(orgExport, [orgExport])
+
   return (
     <>
       <Flash msg={msg} />
@@ -464,16 +497,6 @@ export function OrgsPage({ onSwitched }) {
         <div className="card-header">
           <h2 className="card-title">Danh sách Tổ chức &amp; Chuyển đổi Tenant</h2>
           <div className="row">
-            <button type="button" className="btn ghost sm" onClick={() => api.exportTableExcel({
-              title: 'Danh sach To chuc', fileName: 'MiniReconcile-Orgs.xlsx',
-              headers: ['Mã Org', 'Tên đơn vị', 'MST', 'Chế độ KT', 'Trạng thái'],
-              rows: (data.items || []).map(o => [o.code || 'HQ-HN', o.name, o.taxCode || '', o.accountingStandard, o.isActive ? 'Hoạt động' : 'Tạm khóa'])
-            })}><Icon name="file" size={14} /> Xuất Excel (.xlsx)</button>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf({
-              title: 'DANH SÁCH PHÁP NHÂN / MULTI-TENANT', fileName: 'MiniReconcile-Orgs.pdf',
-              headers: ['Mã Org', 'Tên đơn vị', 'MST', 'Chế độ KT'],
-              rows: (data.items || []).map(o => [o.code || 'HQ-HN', o.name, o.taxCode || '—', o.accountingStandard])
-            })}><Icon name="printer" size={14} /> In / Tải PDF</button>
             <input style={{ width: 200 }} placeholder="Tìm tên/mã tổ chức..." value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load(1, pageSize)} />
             <button type="button" className="btn ghost sm" onClick={() => load(1, pageSize)}><Icon name="search" size={14} /></button>
           </div>

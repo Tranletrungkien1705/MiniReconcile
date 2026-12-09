@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { api, DISPUTE_STATUSES, fmtDate, fmtDateTime, fmtMoney } from '../api'
 import { Badge, Drawer, Field, Flash, Icon, Modal, Pager } from '../components/Ui'
 import { StatementImporterModal } from './Wave23EnterprisePages'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext'
 
 function paginateSlice(arr, page, pageSize) {
   const totalCount = arr.length
@@ -90,6 +91,31 @@ export function ThreeWayPage({ refreshKey }) {
   const maxTotal = Math.max(bankFiltered.length, platFiltered.length, ledgerFiltered.length)
   const maxPages = Math.max(1, Math.ceil(maxTotal / pageSize))
 
+  const threeWayExport = useMemo(() => {
+    const combinedRows = [
+      ...bankFiltered.map(b => ['Ngân hàng 112', b.bankCode, b.bankRefNo, fmtDate(b.transactionDate), b.amount || 0, b.varianceAmount || 0, b.matchStatusText, b.matchedGroupCode || '—', b.parsedDocNo || b.description || '']),
+      ...platFiltered.map(p => [p.sourceType || 'Sàn/COD', p.platformCode, p.orderCode, fmtDate(p.settlementDate), p.netPayoutAmount || 0, p.varianceAmount || 0, p.matchStatusText, p.matchedGroupCode || '—', p.discrepancyReason || '']),
+      ...ledgerFiltered.map(l => ['Sổ cái 131/331', l.channelCode || 'ERP', l.docNo, fmtDate(l.entryDate), l.amount || 0, 0, l.matchStatusText, l.matchGroupCode || '—', l.partnerName || l.partnerCode || ''])
+    ]
+    return {
+      title: 'Đối soát Tự động 3 Chiều (Bank 112 · Sàn/COD · Sổ cái)',
+      fileNameBase: 'MiniReconcile-DoiSoat3Chieu',
+      onExportExcel: () => api.exportTableExcel({
+        title: 'Đối soát 3 Chiều',
+        fileName: 'MiniReconcile-DoiSoat3Chieu.xlsx',
+        headers: ['Nguồn', 'Kênh / NH', 'Mã CT / Đơn', 'Ngày', 'Giá trị (VND)', 'Chênh lệch', 'Trạng thái', 'Nhóm khớp', 'Diễn giải'],
+        rows: combinedRows
+      }),
+      onExportPdf: () => api.exportTablePdf({
+        title: 'BẢNG KÊ ĐỐI SOÁT 3 CHIỀU (BANK 112 ↔ SÀN/COD ↔ SỔ CÁI)',
+        fileName: 'MiniReconcile-DoiSoat3Chieu.pdf',
+        headers: ['Nguồn', 'Kênh', 'Mã CT', 'Ngày', 'Giá trị', 'Trạng thái', 'Nhóm khớp'],
+        rows: combinedRows.map(r => [r[0], r[1], r[2], r[3], fmtMoney(r[4]), r[6], r[7]])
+      })
+    }
+  }, [bankFiltered, platFiltered, ledgerFiltered])
+  useVinaPageExport(threeWayExport, [threeWayExport])
+
   if (!wb) return <div className="card"><p className="muted">Đang tải bàn làm việc đối soát 3 chiều...</p></div>
   const sum = wb.summary
 
@@ -140,8 +166,6 @@ export function ThreeWayPage({ refreshKey }) {
             <div className="muted">Tick chọn từng nguồn để khớp thủ công hoặc bấm Chạy Đối Soát Tự Động 3 Chiều theo bộ quy tắc dung sai</div>
           </div>
           <div className="row">
-            <button type="button" className="btn ghost sm" onClick={() => api.exportExcel().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="file" size={14} /> Xuất Excel</button>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportPdf().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="printer" size={14} /> In / Tải PDF</button>
             <button type="button" className="btn ghost sm" onClick={() => setShowImport(true)}><Icon name="plus" size={14} /> Import Sao kê CSV</button>
             <button type="button" className="btn ghost sm" onClick={() => setBankModal({ bankCode: 'VCB', accountNumber: '0011008899123', bankRefNo: '', parsedDocNo: '', description: '', amount: '', transactionDate: new Date().toISOString().slice(0, 10), partnerId: '' })}><Icon name="plus" size={14} /> Thêm Sao kê NH</button>
             <button type="button" className="btn ghost sm" onClick={() => setPlatModal({ sourceType: 'Marketplace', platformCode: 'SHOPEE', orderCode: '', trackingNo: '', grossAmount: '', platformFee: 0, taxWithheld: 0, netPayoutAmount: '', bankRefNo: '', settlementDate: new Date().toISOString().slice(0, 10), partnerId: '' })}><Icon name="plus" size={14} /> Thêm Sàn/COD</button>
@@ -443,6 +467,24 @@ export function DisputesPage({ refreshKey }) {
   const filtered = rows.filter(r => !q.trim() || [r.ticketNo, r.title, r.partnerName, r.refDocNo, r.sourceChannel].some(x => String(x || '').toLowerCase().includes(q.trim().toLowerCase())))
   const paged = paginateSlice(filtered, page, pageSize)
 
+  const disputesExport = useMemo(() => ({
+    title: 'Quản lý Phiếu Chênh lệch & Tranh chấp',
+    fileNameBase: 'MiniReconcile-Disputes',
+    onExportExcel: () => api.exportTableExcel({
+      title: 'Danh sách Phiếu Tranh chấp',
+      fileName: 'MiniReconcile-Disputes.xlsx',
+      headers: ['Mã Ticket', 'Tiêu đề', 'Kênh', 'Chứng từ', 'Đối tác', 'Chênh lệch (VND)', 'Trạng thái', 'GL Write-off'],
+      rows: filtered.map(d => [d.ticketNo, d.title, d.sourceChannel, d.refDocNo || '', d.partnerName || '', d.discrepancyAmount, d.statusText, d.writeOffGlCode || ''])
+    }),
+    onExportPdf: () => api.exportTablePdf({
+      title: 'DANH SÁCH PHIẾU TRANH CHẤP & NGOẠI LỆ ĐỐI SOÁT',
+      fileName: 'MiniReconcile-Disputes.pdf',
+      headers: ['Mã Ticket', 'Tiêu đề', 'Kênh', 'Chứng từ', 'Chênh lệch', 'Trạng thái'],
+      rows: filtered.map(d => [d.ticketNo, d.title, d.sourceChannel, d.refDocNo || '—', fmtMoney(d.discrepancyAmount), d.statusText])
+    })
+  }), [filtered])
+  useVinaPageExport(disputesExport, [disputesExport])
+
   const parsedLogs = useMemo(() => {
     try { return JSON.parse(drawer?.activityLogJson || '[]') } catch { return [] }
   }, [drawer])
@@ -479,18 +521,6 @@ export function DisputesPage({ refreshKey }) {
             <div className="muted">Chu trình chuẩn: Unmatched → Investigating → Disputed → Resolved / WriteOff (kèm tài khoản kế toán &amp; SLA 48h)</div>
           </div>
           <div className="row">
-            <button type="button" className="btn ghost sm" onClick={() => api.exportTableExcel({
-              title: 'Danh sach Phieu Tranh chap',
-              fileName: 'MiniReconcile-Disputes.xlsx',
-              headers: ['Mã Ticket', 'Tiêu đề', 'Kênh', 'Chứng từ', 'Đối tác', 'Chênh lệch (VND)', 'Trạng thái', 'GL Write-off'],
-              rows: filtered.map(d => [d.ticketNo, d.title, d.sourceChannel, d.refDocNo || '', d.partnerName || '', d.discrepancyAmount, d.statusText, d.writeOffGlCode || ''])
-            }).catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="file" size={14} /> Xuất Excel</button>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf({
-              title: 'DANH SÁCH PHIẾU TRANH CHẤP & NGOẠI LỆ ĐỐI SOÁT',
-              fileName: 'MiniReconcile-Disputes.pdf',
-              headers: ['Mã Ticket', 'Tiêu đề', 'Kênh', 'Chứng từ', 'Chênh lệch', 'Trạng thái'],
-              rows: filtered.map(d => [d.ticketNo, d.title, d.sourceChannel, d.refDocNo || '—', fmtMoney(d.discrepancyAmount), d.statusText])
-            }).catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="printer" size={14} /> In / Tải PDF</button>
             <button type="button" className="btn sm" onClick={() => setModal({ title: '', sourceChannel: 'Shopee', refDocNo: '', discrepancyAmount: '', reasonCode: 'FEE_DIFF', partnerId: '', assignedTo: 'Nguyễn Lan Anh', resolutionNote: '' })}><Icon name="plus" size={14} /> Tạo phiếu tranh chấp</button>
           </div>
         </div>

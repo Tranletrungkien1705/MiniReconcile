@@ -9,6 +9,7 @@ using MiniReconcile.Models;
 using MiniReconcile.Services;
 using Serilog;
 using VinaCore.Core;
+using VinaCore.Core.Auth;
 using VinaCore.Core.Copilot;
 
 LowMemPdfWriter.EnsureFontResolver();
@@ -32,6 +33,7 @@ builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddScoped<IReconService, ReconService>();
 builder.Services.AddScoped<IWave23ReconService, Wave23ReconService>();
 builder.Services.AddScoped<IReconExportService, ReconExportService>();
+builder.Services.AddHttpClient();
 builder.Services.AddSingleton<StartupSeedState>();
 builder.Services.AddSingleton<IVinaCopilotTool, GetAgingOverdueSummaryTool>();
 builder.Services.AddSingleton<IVinaCopilotTool, ListOpenDisputesTool>();
@@ -65,6 +67,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 });
 
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
+var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? "service-secret-demo";
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
     o.Authority = ssoAuthority;
@@ -73,6 +76,15 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     {
         ValidateIssuer = true, ValidIssuer = ssoAuthority,
         ValidateAudience = false, ValidateLifetime = true, NameClaimType = "name", RoleClaimType = "role"
+    };
+    o.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = ctx =>
+        {
+            if (string.IsNullOrEmpty(ctx.Token) && ctx.Request.Cookies.TryGetValue("vc_access_token", out var cookieToken))
+                ctx.Token = cookieToken;
+            return Task.CompletedTask;
+        }
     };
 });
 builder.Services.AddAuthorization();
@@ -123,9 +135,15 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapVinaSsoAuthEndpoints(o =>
+{
+    o.Authority = ssoAuthority;
+    o.LegacyPasswordClientSecret = ssoClientSecret;
+});
+
 app.Use(async (ctx, next) =>
 {
-    if (ctx.Request.Path.StartsWithSegments("/api"))
+    if (ctx.Request.Path.StartsWithSegments("/api") && !ctx.Request.Path.StartsWithSegments("/api/auth"))
         await seedState.WaitReadyAsync(ctx.RequestAborted);
     await next();
 });

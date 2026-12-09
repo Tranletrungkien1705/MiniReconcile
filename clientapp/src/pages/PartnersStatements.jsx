@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, fmtDate, fmtMoney, PARTNER_TYPES, SSTATUS } from '../api'
 import { AgingBars, Badge, Drawer, Field, Flash, Icon, Modal, Pager } from '../components/Ui'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext'
 
 export function PartnersPage({ refreshKey, onOpenPartner, onChanged }) {
   const [data, setData] = useState({ items: [], page: 1, pageSize: 15, totalCount: 0, totalPages: 1 })
@@ -32,6 +33,24 @@ export function PartnersPage({ refreshKey, onOpenPartner, onChanged }) {
   }
 
   const rows = data.items || []
+  const partnersExport = useMemo(() => ({
+    title: 'Danh bạ Đối tác & Công nợ AR/AP',
+    fileNameBase: 'MiniReconcile-DoiTac-CongNo',
+    onExportExcel: () => api.exportTableExcel({
+      title: 'Danh bạ Đối tác & Công nợ AR/AP',
+      fileName: 'MiniReconcile-DoiTac-CongNo.xlsx',
+      headers: ['Mã ĐT', 'Tên đối tác', 'Phân loại', 'Hướng', 'MST', 'SĐT', 'Dư AR hiện tại', 'Quá hạn', 'Trạng thái'],
+      rows: rows.map(p => [p.code, p.name, p.partnerType, p.direction, p.taxCode || '', p.phone || '', p.balance || 0, p.overdue || 0, p.status])
+    }),
+    onExportPdf: () => api.exportTablePdf({
+      title: 'DANH BẠ ĐỐI TÁC & CÔNG NỢ AR/AP',
+      fileName: 'MiniReconcile-DoiTac-CongNo.pdf',
+      headers: ['Mã ĐT', 'Tên đối tác', 'Phân loại', 'MST / SĐT', 'Dư AR hiện tại', 'Quá hạn', 'Trạng thái'],
+      rows: rows.map(p => [p.code, p.name, `${p.partnerType} · ${p.direction}`, `${p.taxCode || '—'} · ${p.phone || '—'}`, fmtMoney(p.balance), fmtMoney(p.overdue), p.status])
+    })
+  }), [rows])
+  useVinaPageExport(partnersExport, [partnersExport])
+
   return (
     <>
       <Flash msg={msg} />
@@ -42,8 +61,6 @@ export function PartnersPage({ refreshKey, onOpenPartner, onChanged }) {
             <div className="muted">Hỗ trợ đầy đủ CRUD đối tác, thông tin MST/Tài khoản NH, phân loại AR/AP và ghi bút toán sổ cái</div>
           </div>
           <div className="row">
-            <button type="button" className="btn ghost sm" onClick={() => api.exportExcel().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="file" size={14} /> Xuất Excel</button>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportPdf().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="printer" size={14} /> In / Tải PDF</button>
             <button type="button" className="btn sm" onClick={() => setEditing({ name: '', code: '', partnerType: 'Dealer', direction: 0, taxCode: '', phone: '', email: '', address: '', paymentTermDays: 30, creditLimit: 0, openingBalance: 0, openingApBalance: 0, bankAccountNo: '', bankName: '', status: 'Active' })}><Icon name="plus" size={14} /> Thêm đối tác</button>
           </div>
         </div>
@@ -290,6 +307,24 @@ export function StatementsPage({ refreshKey, onOpenStatement, onNewStatement, on
   useEffect(() => { load(page, pageSize) }, [status, page, pageSize, refreshKey])
 
   const rows = data.items || []
+  const stmtsExport = useMemo(() => ({
+    title: 'Quản lý Bảng Đối soát Công nợ Định kỳ',
+    fileNameBase: 'MiniReconcile-BangDoiSoat',
+    onExportExcel: () => api.exportTableExcel({
+      title: 'Bảng Đối soát Công nợ Định kỳ',
+      fileName: 'MiniReconcile-BangDoiSoat.xlsx',
+      headers: ['Số bảng', 'Đối tác', 'Từ ngày', 'Đến ngày', 'Đầu kỳ', 'Phát sinh Nợ', 'Phát sinh Có', 'Cuối kỳ', 'Trạng thái'],
+      rows: rows.map(s => [s.no, s.partner, fmtDate(s.fromDate), fmtDate(s.toDate), s.openingBalance || 0, s.totalDebit || 0, s.totalCredit || 0, s.closingBalance || 0, s.statusText])
+    }),
+    onExportPdf: () => api.exportTablePdf({
+      title: 'DANH SÁCH BẢNG ĐỐI SOÁT CÔNG NỢ ĐỊNH KỲ',
+      fileName: 'MiniReconcile-BangDoiSoat.pdf',
+      headers: ['Số bảng', 'Đối tác', 'Kỳ đối soát', 'Đầu kỳ', 'Nợ', 'Có', 'Cuối kỳ', 'Trạng thái'],
+      rows: rows.map(s => [s.no, s.partner, `${fmtDate(s.fromDate)} - ${fmtDate(s.toDate)}`, fmtMoney(s.openingBalance), fmtMoney(s.totalDebit), fmtMoney(s.totalCredit), fmtMoney(s.closingBalance), s.statusText])
+    })
+  }), [rows])
+  useVinaPageExport(stmtsExport, [stmtsExport])
+
   return (
     <>
       <Flash msg={msg} />
@@ -300,8 +335,6 @@ export function StatementsPage({ refreshKey, onOpenStatement, onNewStatement, on
             <div className="muted">Nhấn vào bảng đối soát để xem chứng từ đóng băng, quy trình Draft → Sent → Confirmed/Disputed → Closed</div>
           </div>
           <div className="row">
-            <button type="button" className="btn ghost sm" onClick={() => api.exportExcel()}><Icon name="file" size={14} /> Xuất Excel</button>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportPdf()}><Icon name="printer" size={14} /> In / Tải PDF</button>
             <button type="button" className="btn sm" onClick={onNewStatement}><Icon name="plus" size={14} /> Lập bảng đối soát</button>
           </div>
         </div>

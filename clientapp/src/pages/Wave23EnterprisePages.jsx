@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, fmtDate, fmtDateTime, fmtMoney } from '../api'
 import { Badge, Field, Flash, Icon, Modal, Pager } from '../components/Ui'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext'
 
 export function StatementImporterModal({ onClose, onImported }) {
   const [sourceType, setSourceType] = useState('Bank')
@@ -109,6 +110,22 @@ export function ImportBatchesPage({ refreshKey }) {
   useEffect(() => { load(page, pageSize) }, [sourceType, page, pageSize, refreshKey])
 
   const rows = data.items || []
+  const importExport = useMemo(() => ({
+    title: 'Lịch sử Nạp Sao kê Đa nguồn & Chống trùng SHA-256',
+    fileNameBase: 'MiniReconcile-ImportBatches',
+    onExportExcel: () => api.exportTableExcel({
+      title: 'Lịch sử Nạp Sao kê', fileName: 'MiniReconcile-ImportBatches.xlsx',
+      headers: ['Mã Lô', 'Nguồn', 'Kênh', 'Tên tệp', 'Tổng dòng', 'Đã nạp', 'Trùng lặp', 'Tổng giá trị', 'SHA-256'],
+      rows: rows.map(b => [b.batchNo, b.sourceType, b.channelCode, b.fileName, b.totalRows, b.importedRows, b.duplicateRows, b.totalAmount, b.fileHashSha256])
+    }),
+    onExportPdf: () => api.exportTablePdf({
+      title: 'LỊCH SỬ NẠP SAO KÊ ĐA NGUỒN (SHA-256)', fileName: 'MiniReconcile-ImportBatches.pdf',
+      headers: ['Mã Lô', 'Nguồn', 'Kênh', 'Đã nạp', 'Trùng', 'Tổng giá trị'],
+      rows: rows.map(b => [b.batchNo, b.sourceType, b.channelCode, String(b.importedRows), String(b.duplicateRows), fmtMoney(b.totalAmount)])
+    })
+  }), [rows])
+  useVinaPageExport(importExport, [importExport])
+
   return (
     <>
       <Flash msg={msg} />
@@ -119,16 +136,6 @@ export function ImportBatchesPage({ refreshKey }) {
             <div className="muted">Theo dõi lô sao kê Ngân hàng 112, Ví Sàn TMĐT, COD 3PL và Cổng thanh toán VNPay/MoMo</div>
           </div>
           <div className="row">
-            <button type="button" className="btn ghost sm" onClick={() => api.exportTableExcel({
-              title: 'Lich su Import Sao ke', fileName: 'MiniReconcile-ImportBatches.xlsx',
-              headers: ['Mã Lô', 'Nguồn', 'Kênh', 'Tên tệp', 'Tổng dòng', 'Đã nạp', 'Trùng lặp', 'Tổng giá trị', 'SHA-256'],
-              rows: rows.map(b => [b.batchNo, b.sourceType, b.channelCode, b.fileName, b.totalRows, b.importedRows, b.duplicateRows, b.totalAmount, b.fileHashSha256])
-            })}><Icon name="file" size={14} /> Xuất Excel (.xlsx)</button>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf({
-              title: 'LỊCH SỬ NẠP SAO KÊ ĐA NGUỒN (SHA-256)', fileName: 'MiniReconcile-ImportBatches.pdf',
-              headers: ['Mã Lô', 'Nguồn', 'Kênh', 'Đã nạp', 'Trùng', 'Tổng giá trị'],
-              rows: rows.map(b => [b.batchNo, b.sourceType, b.channelCode, String(b.importedRows), String(b.duplicateRows), fmtMoney(b.totalAmount)])
-            })}><Icon name="printer" size={14} /> In / Tải PDF</button>
             <button type="button" className="btn sm" onClick={() => setShowImp(true)}><Icon name="plus" size={14} /> Import Sao kê mới</button>
           </div>
         </div>
@@ -206,6 +213,22 @@ export function NettingBatchesPage({ refreshKey }) {
   }
 
   const rows = data.items || []
+  const nettingExport = useMemo(() => ({
+    title: 'Bù trừ Công nợ Hai chiều (Netting 131 ↔ 331)',
+    fileNameBase: 'MiniReconcile-Netting',
+    onExportExcel: () => api.exportTableExcel({
+      title: 'Cấn trừ Công nợ 131-331', fileName: 'MiniReconcile-Netting.xlsx',
+      headers: ['Mã Lô', 'Đối tác', 'Ngày cấn trừ', 'Số tiền 131↔331', 'Trạng thái', 'Maker', 'Checker'],
+      rows: rows.map(n => [n.batchNo, n.partnerName, fmtDate(n.nettingDate), n.totalOffsetAmount, n.status, n.makerId, n.checkerId || ''])
+    }),
+    onExportPdf: () => api.exportTablePdf({
+      title: 'BẢNG KÊ CẤN TRỪ CÔNG NỢ HAI CHIỀU (131 ↔ 331)', fileName: 'MiniReconcile-Netting.pdf',
+      headers: ['Mã Lô', 'Đối tác', 'Ngày', 'Giá trị cấn trừ', 'Trạng thái', 'Maker / Checker'],
+      rows: rows.map(n => [n.batchNo, n.partnerName, fmtDate(n.nettingDate), fmtMoney(n.totalOffsetAmount), n.status, `${n.makerId} / ${n.checkerId || '—'}`])
+    })
+  }), [rows])
+  useVinaPageExport(nettingExport, [nettingExport])
+
   return (
     <>
       <Flash msg={msg} />
@@ -216,16 +239,6 @@ export function NettingBatchesPage({ refreshKey }) {
             <div className="muted">Cấn trừ công nợ với đối tác vừa mua vừa bán / NVC COD &amp; cước vận chuyển theo cơ chế kiểm soát Maker ≠ Checker</div>
           </div>
           <div className="row">
-            <button type="button" className="btn ghost sm" onClick={() => api.exportTableExcel({
-              title: 'Can tru Cong no 131-331', fileName: 'MiniReconcile-Netting.xlsx',
-              headers: ['Mã Lô', 'Đối tác', 'Ngày cấn trừ', 'Số tiền 131↔331', 'Trạng thái', 'Maker', 'Checker'],
-              rows: rows.map(n => [n.batchNo, n.partnerName, fmtDate(n.nettingDate), n.totalOffsetAmount, n.status, n.makerId, n.checkerId || ''])
-            })}><Icon name="file" size={14} /> Xuất Excel (.xlsx)</button>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf({
-              title: 'BẢNG KÊ CẤN TRỪ CÔNG NỢ HAI CHIỀU (131 ↔ 331)', fileName: 'MiniReconcile-Netting.pdf',
-              headers: ['Mã Lô', 'Đối tác', 'Ngày', 'Giá trị cấn trừ', 'Trạng thái', 'Maker / Checker'],
-              rows: rows.map(n => [n.batchNo, n.partnerName, fmtDate(n.nettingDate), fmtMoney(n.totalOffsetAmount), n.status, `${n.makerId} / ${n.checkerId || '—'}`])
-            })}><Icon name="printer" size={14} /> In / Tải PDF</button>
             <button type="button" className="btn sm" onClick={() => setModal({ partnerId: partners[0]?.id || '', amount: 5000000, makerId: 'arap_acc', notes: '' })}><Icon name="plus" size={14} /> Lập đề xuất Cấn trừ</button>
           </div>
         </div>
@@ -328,6 +341,26 @@ export function PortalConfirmPage() {
     } catch (e) { setMsg({ ok: false, text: e.message }) }
   }
 
+  const portalExport = useMemo(() => ({
+    title: view?.statementNo ? `Cổng OTP Đối tác · ${view.statementNo}` : 'Cổng Xác nhận Công nợ Đối tác (Zero-Login OTP)',
+    fileNameBase: view?.statementNo ? `MiniReconcile-Portal-${view.statementNo}` : 'MiniReconcile-Portal-OTP',
+    onExportExcel: () => api.exportTableExcel({
+      title: view?.statementNo ? `Đối soát ${view.statementNo}` : 'Portal Xác nhận Công nợ',
+      fileName: `${view?.statementNo || 'MiniReconcile-Portal'}.xlsx`,
+      headers: ['Ngày CT', 'Số chứng từ', 'Nghiệp vụ', 'Số tiền (VND)', 'Diễn giải'],
+      rows: (view?.lines || []).map(l => [fmtDate(l.entryDate), l.docNo, l.typeText, l.amount || 0, l.note || ''])
+    }),
+    onExportPdf: () => view?.statementId
+      ? api.exportConfirmationLetterPdf({ statementId: view.statementId })
+      : api.exportTablePdf({
+          title: 'CỔNG XÁC NHẬN CÔNG NỢ ĐỐI TÁC',
+          fileName: 'MiniReconcile-Portal.pdf',
+          headers: ['Ngày CT', 'Số chứng từ', 'Nghiệp vụ', 'Số tiền', 'Diễn giải'],
+          rows: []
+        })
+  }), [view])
+  useVinaPageExport(portalExport, [portalExport])
+
   return (
     <>
       <Flash msg={msg} />
@@ -338,11 +371,6 @@ export function PortalConfirmPage() {
             <div className="muted">Đối tác mở link an toàn + nhập OTP 6 số để Xác nhận khớp số dư hoặc Khiếu nại trực tiếp</div>
           </div>
           <div className="row">
-            {view && (
-              <button type="button" className="btn ghost sm" onClick={() => api.exportConfirmationLetterPdf({ statementId: view.statementId })}>
-                <Icon name="printer" size={14} /> Tải Thư Xác Nhận PDF
-              </button>
-            )}
             <button type="button" className="btn ghost xs" onClick={() => { nav('/portal/PORTAL-GP-202601'); setOtp('482910') }}>Mẫu: GP (OTP 482910)</button>
             <button type="button" className="btn ghost xs" onClick={() => { nav('/portal/PORTAL-GHTK-202601'); setOtp('739150') }}>Mẫu: GHTK (OTP 739150)</button>
           </div>
@@ -462,6 +490,25 @@ export function ChannelsLogisticsMasterPage({ refreshKey }) {
     } catch (e) { setMsg({ ok: false, text: e.message }) }
   }
 
+  const channelsExport = useMemo(() => {
+    const labelMap = { bank: 'Tài khoản Ngân hàng 112', mkt: 'Kênh Sàn TMĐT (NĐ 117)', cod: 'Đơn vị Vận chuyển COD' }
+    return {
+      title: `Danh mục ${labelMap[tab] || tab}`,
+      fileNameBase: `MiniReconcile-Master-${tab}`,
+      onExportExcel: () => api.exportTableExcel({
+        title: labelMap[tab] || tab, fileName: `MiniReconcile-Master-${tab}.xlsx`,
+        headers: tab === 'bank' ? ['Mã', 'Tên TK', 'Ngân hàng', 'Số TK', 'TK KT', 'Dư Sao kê'] : tab === 'mkt' ? ['Sàn', 'Mã Shop', 'Tên Shop', 'Hoa hồng%', 'TT%', 'DV%'] : ['Mã NVC', 'Tên NVC', 'Chu kỳ COD', 'SLA (ngày)', 'Phí COD%'],
+        rows: rows.map(r => tab === 'bank' ? [r.code, r.accountName, r.bankName, r.accountNumber, r.glAccountCode, r.lastStatementBalance] : tab === 'mkt' ? [r.channelCode, r.shopCode, r.shopName, r.commissionPct, r.paymentFeePct, r.serviceFeePct] : [r.carrierCode, r.carrierName, r.codCycleType, r.codSlaDays, r.codFeePct])
+      }),
+      onExportPdf: () => api.exportTablePdf({
+        title: `DANH MỤC ${(labelMap[tab] || tab).toUpperCase()}`, fileName: `MiniReconcile-Master-${tab}.pdf`,
+        headers: tab === 'bank' ? ['Mã', 'Ngân hàng', 'Số TK', 'Số dư'] : tab === 'mkt' ? ['Sàn', 'Shop', 'Hoa hồng%', 'NĐ117%'] : ['Mã NVC', 'Tên', 'Chu kỳ', 'SLA'],
+        rows: rows.map(r => tab === 'bank' ? [r.code, r.bankName, r.accountNumber, fmtMoney(r.lastStatementBalance)] : tab === 'mkt' ? [r.channelCode, r.shopName, `${r.commissionPct}%`, `${r.withholdVatPct + r.withholdPitPct}%`] : [r.carrierCode, r.carrierName, r.codCycleType, `T+${r.codSlaDays}`])
+      })
+    }
+  }, [tab, rows])
+  useVinaPageExport(channelsExport, [channelsExport])
+
   return (
     <>
       <Flash msg={msg} />
@@ -472,16 +519,6 @@ export function ChannelsLogisticsMasterPage({ refreshKey }) {
             <div className="muted">Cấu hình tài khoản đối soát, biểu phí hợp đồng sàn để phát hiện rò rỉ phí &amp; SLA giữ tiền COD 3PL</div>
           </div>
           <div className="row">
-            <button type="button" className="btn ghost sm" onClick={() => api.exportTableExcel({
-              title: `Master_${tab}`, fileName: `MiniReconcile-Master-${tab}.xlsx`,
-              headers: tab === 'bank' ? ['Mã', 'Tên TK', 'Ngân hàng', 'Số TK', 'TK KT', 'Dư Sao kê'] : tab === 'mkt' ? ['Sàn', 'Mã Shop', 'Tên Shop', 'Hoa hồng%', 'TT%', 'DV%'] : ['Mã NVC', 'Tên NVC', 'Chu kỳ COD', 'SLA (ngày)', 'Phí COD%'],
-              rows: rows.map(r => tab === 'bank' ? [r.code, r.accountName, r.bankName, r.accountNumber, r.glAccountCode, r.lastStatementBalance] : tab === 'mkt' ? [r.channelCode, r.shopCode, r.shopName, r.commissionPct, r.paymentFeePct, r.serviceFeePct] : [r.carrierCode, r.carrierName, r.codCycleType, r.codSlaDays, r.codFeePct])
-            })}><Icon name="file" size={14} /> Xuất Excel (.xlsx)</button>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf({
-              title: `DANH MỤC ${tab.toUpperCase()}`, fileName: `MiniReconcile-Master-${tab}.pdf`,
-              headers: tab === 'bank' ? ['Mã', 'Ngân hàng', 'Số TK', 'Số dư'] : tab === 'mkt' ? ['Sàn', 'Shop', 'Hoa hồng%', 'NĐ117%'] : ['Mã NVC', 'Tên', 'Chu kỳ', 'SLA'],
-              rows: rows.map(r => tab === 'bank' ? [r.code, r.bankName, r.accountNumber, fmtMoney(r.lastStatementBalance)] : tab === 'mkt' ? [r.channelCode, r.shopName, `${r.commissionPct}%`, `${r.withholdVatPct + r.withholdPitPct}%`] : [r.carrierCode, r.carrierName, r.codCycleType, `T+${r.codSlaDays}`])
-            })}><Icon name="printer" size={14} /> In / Tải PDF</button>
             <button type="button" className="btn sm" onClick={openCreate}><Icon name="plus" size={14} /> Thêm mới</button>
           </div>
         </div>
@@ -642,6 +679,25 @@ export function TermsReasonsPeriodsAuditPage({ refreshKey }) {
   }
 
   const rows = data.items || []
+  const govExport = useMemo(() => {
+    const tabTitle = { periods: 'Kỳ Khóa sổ', terms: 'Điều khoản Thanh toán', reasons: 'Mã Lý do Lệch', audit: 'Nhật ký Audit Log' }[tab] || tab
+    return {
+      title: `Quản trị: ${tabTitle}`,
+      fileNameBase: `MiniReconcile-${tab}`,
+      onExportExcel: () => api.exportTableExcel({
+        title: tabTitle, fileName: `MiniReconcile-${tab}.xlsx`,
+        headers: tab === 'periods' ? ['Kỳ', 'Từ ngày', 'Đến ngày', 'Trạng thái', 'Người khóa'] : tab === 'terms' ? ['Mã', 'Tên', 'Số ngày', 'Ân hạn', 'Phạt %/năm'] : tab === 'reasons' ? ['Mã lý do', 'Tên lý do', 'Nhóm', 'TK mặc định', 'SLA (h)'] : ['Thời điểm', 'Thực thể', 'Mã CT', 'Hành động', 'Chi tiết', 'Người thực hiện'],
+        rows: rows.map(r => tab === 'periods' ? [r.periodCode, fmtDate(r.fromDate), fmtDate(r.toDate), r.status, r.lockedBy || ''] : tab === 'terms' ? [r.code, r.name, r.netDays, r.graceDays, r.latePenaltyAnnualPct] : tab === 'reasons' ? [r.code, r.name, r.category, r.defaultGlAccount, r.slaHours] : [fmtDateTime(r.createdAt), r.entityName, r.recordId, r.action, r.details, r.actor])
+      }),
+      onExportPdf: () => api.exportTablePdf({
+        title: `BÁO CÁO QUẢN TRỊ: ${tabTitle.toUpperCase()}`, fileName: `MiniReconcile-${tab}.pdf`,
+        headers: tab === 'periods' ? ['Kỳ', 'Từ ngày', 'Đến ngày', 'Trạng thái'] : tab === 'terms' ? ['Mã', 'Tên điều khoản', 'Net Days', 'Phạt%/năm'] : tab === 'reasons' ? ['Mã', 'Diễn giải', 'TK', 'SLA'] : ['Thời điểm', 'Thực thể', 'Hành động', 'Chi tiết'],
+        rows: rows.map(r => tab === 'periods' ? [r.periodCode, fmtDate(r.fromDate), fmtDate(r.toDate), r.status] : tab === 'terms' ? [r.code, r.name, `${r.netDays}N`, `${r.latePenaltyAnnualPct}%`] : tab === 'reasons' ? [r.code, r.name, r.defaultGlAccount, `${r.slaHours}h`] : [fmtDateTime(r.createdAt), r.entityName, r.action, r.details])
+      })
+    }
+  }, [tab, rows])
+  useVinaPageExport(govExport, [govExport])
+
   return (
     <>
       <Flash msg={msg} />
@@ -652,16 +708,6 @@ export function TermsReasonsPeriodsAuditPage({ refreshKey }) {
             <div className="muted">Kiểm soát khóa sổ đối soát Open / SoftClosed / HardClosed, điều khoản tín dụng và truy vết bất biến</div>
           </div>
           <div className="row">
-            <button type="button" className="btn ghost sm" onClick={() => api.exportTableExcel({
-              title: `Governance_${tab}`, fileName: `MiniReconcile-${tab}.xlsx`,
-              headers: tab === 'periods' ? ['Kỳ', 'Từ ngày', 'Đến ngày', 'Trạng thái', 'Người khóa'] : tab === 'terms' ? ['Mã', 'Tên', 'Số ngày', 'Ân hạn', 'Phạt %/năm'] : tab === 'reasons' ? ['Mã lý do', 'Tên lý do', 'Nhóm', 'TK mặc định', 'SLA (h)'] : ['Thời điểm', 'Thực thể', 'Mã CT', 'Hành động', 'Chi tiết', 'Người thực hiện'],
-              rows: rows.map(r => tab === 'periods' ? [r.periodCode, fmtDate(r.fromDate), fmtDate(r.toDate), r.status, r.lockedBy || ''] : tab === 'terms' ? [r.code, r.name, r.netDays, r.graceDays, r.latePenaltyAnnualPct] : tab === 'reasons' ? [r.code, r.name, r.category, r.defaultGlAccount, r.slaHours] : [fmtDateTime(r.createdAt), r.entityName, r.recordId, r.action, r.details, r.actor])
-            })}><Icon name="file" size={14} /> Xuất Excel (.xlsx)</button>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportTablePdf({
-              title: `BÁO CÁO QUẢN TRỊ (${tab.toUpperCase()})`, fileName: `MiniReconcile-${tab}.pdf`,
-              headers: tab === 'periods' ? ['Kỳ', 'Từ ngày', 'Đến ngày', 'Trạng thái'] : tab === 'terms' ? ['Mã', 'Tên điều khoản', 'Net Days', 'Phạt%/năm'] : tab === 'reasons' ? ['Mã', 'Diễn giải', 'TK', 'SLA'] : ['Thời điểm', 'Thực thể', 'Hành động', 'Chi tiết'],
-              rows: rows.map(r => tab === 'periods' ? [r.periodCode, fmtDate(r.fromDate), fmtDate(r.toDate), r.status] : tab === 'terms' ? [r.code, r.name, `${r.netDays}N`, `${r.latePenaltyAnnualPct}%`] : tab === 'reasons' ? [r.code, r.name, r.defaultGlAccount, `${r.slaHours}h`] : [fmtDateTime(r.createdAt), r.entityName, r.action, r.details])
-            })}><Icon name="printer" size={14} /> In / Tải PDF</button>
             {tab !== 'audit' && (
               <button type="button" className="btn sm" onClick={() => {
                 if (tab === 'periods') setModal({ periodCode: new Date().toISOString().slice(0, 7), fiscalYear: new Date().getFullYear(), fromDate: new Date().toISOString().slice(0, 8) + '01', toDate: new Date().toISOString().slice(0, 10) })

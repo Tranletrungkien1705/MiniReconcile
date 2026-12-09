@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { api, fmtDate, fmtMoney } from '../api'
 import { AgingBars, Badge, Drawer, Flash, Icon, Pager } from '../components/Ui'
 import { VinaWorkflowMap } from '../vinacore-ui/components/VinaWorkflowMap'
+import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext'
 
 export function Dashboard({ refreshKey, onOpenPartner, onNewStatement }) {
   const nav = useNavigate()
@@ -18,6 +19,13 @@ export function Dashboard({ refreshKey, onOpenPartner, onNewStatement }) {
   }, [refreshKey])
 
   const s = bi?.summary
+  const dashConfig = useMemo(() => ({
+    title: 'Điều hành Đối soát 3 Chiều & Công nợ AR/AP',
+    fileNameBase: 'MiniReconcile-DieuHanh-TongHop',
+    onExportExcel: () => api.exportExcel(),
+    onExportPdf: () => api.exportPdf()
+  }), [])
+  useVinaPageExport(dashConfig, [dashConfig])
   const workflowSteps = useMemo(() => {
     const unmatched = wf?.unmatchedThreeWayLines ?? ((s?.totalThreeWayLines || 0) - (s?.matchedThreeWayLines || 0))
     const openDisputes = wf?.openDisputesCount ?? s?.openDisputeCount ?? 0
@@ -241,6 +249,13 @@ export function AgingPage({ refreshKey }) {
 
   const paged = data?.paged || { items: [], page: 1, pageSize: 15, totalCount: 0, totalPages: 1 }
   const activeSum = tab === 'AP' ? data?.apSummary : data?.arSummary
+  const agingConfig = useMemo(() => ({
+    title: `Báo cáo Tuổi nợ ${tab === 'AP' ? 'Phải trả (AP — 331)' : 'Phải thu (AR — 131)'} & Dự phòng TT48`,
+    fileNameBase: `MiniReconcile-TuoiNo-${tab}`,
+    onExportExcel: () => api.exportAgingExcel(),
+    onExportPdf: () => api.exportAgingPdf()
+  }), [tab])
+  useVinaPageExport(agingConfig, [agingConfig])
 
   return (
     <>
@@ -306,10 +321,6 @@ export function AgingPage({ refreshKey }) {
           <div>
             <h1 className="card-title">Bảng Chi tiết Tuổi nợ AR / AP &amp; Drill-down từng Đối tác</h1>
             <div className="muted">Nhấn vào bất kỳ đối tác để mở sổ chứng từ quá hạn &amp; dự phòng chi tiết từng hóa đơn</div>
-          </div>
-          <div className="row">
-            <button type="button" className="btn ghost sm" onClick={() => api.exportAgingExcel().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="file" size={14} /> Xuất Excel Tuổi nợ</button>
-            <button type="button" className="btn ghost sm" onClick={() => api.exportAgingPdf().catch(e => setMsg({ ok: false, text: e.message }))}><Icon name="printer" size={14} /> In / Tải PDF Tuổi nợ</button>
           </div>
         </div>
 
