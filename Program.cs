@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -67,7 +68,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 });
 
 var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
-var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? "service-secret-demo";
+var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? "";
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
     o.Authority = ssoAuthority;
@@ -87,10 +88,35 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         }
     };
 });
-builder.Services.AddAuthorization();
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
+static bool IsAnonymousPath(PathString path)
+{
+    // Anonymous allowed only for health, auth, consent, copilot endpoints; everything outside /api (static files, SPA fallback) is public.
+    if (path.StartsWithSegments("/health") || path.StartsWithSegments("/healthz")
+        || path.StartsWithSegments("/api/auth") || path.StartsWithSegments("/api/v1/auth")
+        || path.StartsWithSegments("/api/v1/consent") || path.StartsWithSegments("/api/v1/copilot")) return true;
+    return !path.StartsWithSegments("/api");
+}
+static AuthorizationPolicy BuildSecurePolicy() => new AuthorizationPolicyBuilder()
+    .RequireAssertion(ctx =>
+    {
+        if (ctx.User.Identity?.IsAuthenticated == true) return true;
+        var http = ctx.Resource as HttpContext
+            ?? (ctx.Resource as Microsoft.AspNetCore.Mvc.Filters.AuthorizationFilterContext)?.HttpContext;
+        return http != null && IsAnonymousPath(http.Request.Path);
+    }).Build();
+
+builder.Services.AddAuthorization(o => o.FallbackPolicy = BuildSecurePolicy());
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
+    .SetIsOriginAllowed(origin =>
+    {
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var u)) return false;
+        var h = u.Host.ToLowerInvariant();
+        return h == "localhost" || h == "127.0.0.1"
+            || h == "onrender.com" || h.EndsWith(".onrender.com");
+    })
+    .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.AddFleetObs();
-builder.Services.AddControllers();
+builder.Services.AddControllers(o => o.Filters.Add(new Microsoft.AspNetCore.Mvc.Authorization.AuthorizeFilter(BuildSecurePolicy())));
 
 var app = builder.Build();
 app.UseForwardedHeaders();
@@ -164,6 +190,7 @@ app.Use(async (ctx, next) =>
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapGet("/healthz", () => Results.Ok(new { status = "ok", seeded = seedState.IsReady }));
 
 app.MapGet("/api/whoami", (ClaimsPrincipal u) => Results.Ok(new

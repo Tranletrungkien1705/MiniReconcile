@@ -52,6 +52,10 @@ public sealed class CopilotAndConsentTests
         var latest = await latestResp.Content.ReadFromJsonAsync<JsonElement>();
         Assert.True(latest.GetProperty("hasAcceptedTier1").GetBoolean());
         Assert.True(latest.GetProperty("latestRecord").GetProperty("consentProfileAndLogin").GetBoolean());
+
+        // Anonymous business API MUST be blocked with 401
+        var anonSummary = await http.GetAsync("/api/summary");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonSummary.StatusCode);
     }
 
     [Fact]
