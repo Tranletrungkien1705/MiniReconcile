@@ -67,7 +67,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
     o.KnownProxies.Clear();
 });
 
-var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso.onrender.com";
+var ssoAuthority = Environment.GetEnvironmentVariable("SSO_AUTHORITY") ?? "https://minisso-pw2f.onrender.com";
 var ssoClientSecret = Environment.GetEnvironmentVariable("SSO_CLIENT_SECRET") ?? "";
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
@@ -111,8 +111,12 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     {
         if (!Uri.TryCreate(origin, UriKind.Absolute, out var u)) return false;
         var h = u.Host.ToLowerInvariant();
-        return h == "localhost" || h == "127.0.0.1"
-            || h == "onrender.com" || h.EndsWith(".onrender.com");
+        if (h == "localhost" || h == "127.0.0.1") return true;
+        // Chỉ cho phép các host cụ thể; mở rộng qua biến môi trường CORS_ALLOWED_HOSTS (phân tách dấu phẩy).
+        var allowedHosts = new[] { "minireconcile.onrender.com", "minisso.onrender.com", "minisso-pw2f.onrender.com" }
+            .Concat((Environment.GetEnvironmentVariable("CORS_ALLOWED_HOSTS") ?? string.Empty)
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        return allowedHosts.Contains(h, StringComparer.OrdinalIgnoreCase);
     })
     .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.AddFleetObs();

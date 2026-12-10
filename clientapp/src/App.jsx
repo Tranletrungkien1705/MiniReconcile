@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Routes, Route, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from './api'
 import { Flash, Icon, Modal } from './components/Ui'
-import { VinaAppRail } from './vinacore-ui/index.js'
+import { VinaAppRail, VinaLanguageSwitcher } from './vinacore-ui/index.js'
 import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer'
 import { VinaConsentCheckbox, submitVinaConsent, validateVinaConsentState } from './vinacore-ui/components/VinaConsentCheckbox'
 import { VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/components/VinaPageExportContext'
@@ -152,8 +152,8 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
     }
   }
 
-  const ssoRegisterUrl = session?.ssoRegisterUrl || 'https://minisso.onrender.com/register'
-  const ssoPortalUrl = session?.ssoPortalUrl || 'https://minisso.onrender.com/portal'
+  const ssoRegisterUrl = session?.ssoRegisterUrl || 'https://minisso-pw2f.onrender.com/register'
+  const ssoPortalUrl = session?.ssoPortalUrl || 'https://minisso-pw2f.onrender.com/portal'
 
   return (
     <div style={{ display: 'flex', flexDirection: 'row', minHeight: '100vh', width: '100%' }}>
@@ -192,6 +192,7 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
         </div>
 
         <div className="vc-top-right">
+          <VinaLanguageSwitcher />
           {orgState.items?.length > 0 && (
             <select aria-label="Chuyển tổ chức" className="vc-org-select" value={orgState.currentOrgId || ''} onChange={e => handleOrgSwitch(e.target.value)}>
               {orgState.items.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
@@ -380,8 +381,8 @@ export default function App() {
     tenant: null,
     roles: [],
     ssoLoginUrl: '/api/auth/sso/login',
-    ssoRegisterUrl: 'https://minisso.onrender.com/register',
-    ssoPortalUrl: 'https://minisso.onrender.com/portal'
+    ssoRegisterUrl: 'https://minisso-pw2f.onrender.com/register',
+    ssoPortalUrl: 'https://minisso-pw2f.onrender.com/portal'
   })
   const [openPartnerId, setOpenPartnerId] = useState(null)
   const [openStmtId, setOpenStmtId] = useState(null)
@@ -511,7 +512,7 @@ export default function App() {
             </p>
             <button type="button" className="btn" style={{ width: '100%' }} onClick={startSsoLogin}>Đăng nhập tập trung qua MiniSSO</button>
             <div style={{ marginTop: 12 }}>
-              <a href={session?.ssoRegisterUrl || 'https://minisso.onrender.com/register'} target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
+              <a href={session?.ssoRegisterUrl || 'https://minisso-pw2f.onrender.com/register'} target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
             </div>
           </div>
         </div>
