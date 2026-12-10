@@ -458,7 +458,7 @@ export function OrgsPage({ onSwitched }) {
 
   const orgItems = data.items || []
   const orgExport = useMemo(() => ({
-    title: 'Danh sách Tổ chức & Pháp nhân (Multi-Tenant)',
+    title: 'Danh sách Tổ chức & Pháp nhân (Đa đơn vị)',
     fileNameBase: 'MiniReconcile-Orgs',
     onExportExcel: () => api.exportTableExcel({
       title: 'Danh sách Tổ chức', fileName: 'MiniReconcile-Orgs.xlsx',
@@ -477,7 +477,7 @@ export function OrgsPage({ onSwitched }) {
     <>
       <Flash msg={msg} />
       <div className="card">
-        <div className="card-header"><h1 className="card-title">Tạo Pháp nhân / Đơn vị Kế toán (Multi-Tenant Org)</h1></div>
+        <div className="card-header"><h1 className="card-title">Tạo Pháp nhân / Đơn vị Kế toán (Đa đơn vị)</h1></div>
         <div className="form-grid" style={{ alignItems: 'flex-end' }}>
           <Field label="Mã Org"><input placeholder="VD: CN-DN" value={f.code} onChange={e => setF({ ...f, code: e.target.value })} /></Field>
           <Field label="Tên đơn vị / công ty *"><input placeholder="VD: Chi nhánh Đà Nẵng" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></Field>
@@ -495,7 +495,7 @@ export function OrgsPage({ onSwitched }) {
 
       <div className="card">
         <div className="card-header">
-          <h2 className="card-title">Danh sách Tổ chức &amp; Chuyển đổi Tenant</h2>
+          <h2 className="card-title">Danh sách Tổ chức &amp; Chuyển đổi Đơn vị</h2>
           <div className="row">
             <input style={{ width: 200 }} placeholder="Tìm tên/mã tổ chức..." value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load(1, pageSize)} />
             <button type="button" className="btn ghost sm" onClick={() => load(1, pageSize)}><Icon name="search" size={14} /></button>

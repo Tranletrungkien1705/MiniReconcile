@@ -116,7 +116,7 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
       { label: 'Ngân hàng 112, Sàn TMĐT & NVC COD', cat: 'Master', to: '/masters/channels' },
       { label: 'Quy tắc Ngưỡng dung sai (Dry-Run)', cat: 'Master', to: '/masters/rules' },
       { label: 'Kỳ Khóa sổ, Điều khoản TT & Audit Log', cat: 'Quản trị', to: '/masters/periods' },
-      { label: 'Quản trị Tổ chức & Tenant', cat: 'Master', to: '/masters/orgs' }
+      { label: 'Quản trị Tổ chức & Đơn vị', cat: 'Master', to: '/masters/orgs' }
     ]
     const k = cmdQ.trim().toLowerCase()
     return k ? all.filter(x => x.label.toLowerCase().includes(k) || x.cat.toLowerCase().includes(k)) : all
@@ -355,7 +355,7 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
           <div className="dl" style={{ gridTemplateColumns: 'minmax(0,1fr)' }}>
             <div className="dl-item"><span className="k">Họ tên</span><span className="v">{session?.name || '—'}</span></div>
             <div className="dl-item"><span className="k">Email</span><span className="v mono">{session?.email || '—'}</span></div>
-            <div className="dl-item"><span className="k">Tenant / Tổ chức</span><span className="v mono">{session?.tenant || '—'}</span></div>
+            <div className="dl-item"><span className="k">Tổ chức / Đơn vị</span><span className="v mono">{session?.tenant || '—'}</span></div>
             <div className="dl-item"><span className="k">Vai trò</span><span className="v mono">{(session?.roles || []).join(', ') || 'ArApAccountant'}</span></div>
           </div>
           <div className="row" style={{ marginTop: 12 }}>
