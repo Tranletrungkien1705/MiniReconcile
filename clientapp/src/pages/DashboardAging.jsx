@@ -197,22 +197,22 @@ export function Dashboard({ refreshKey, onOpenPartner, onNewStatement }) {
         </div>
         <div className="kpi-grid" style={{ marginBottom: 0 }}>
           <div className="kpi clickable" style={{ cursor: 'pointer' }} onClick={() => nav('/imports')}>
-            <div className="kpi-top"><span className="kpi-label">B2 · Lô Sao kê Đa nguồn</span><span className="badge primary">SHA-256</span></div>
+            <div className="kpi-top"><span className="kpi-label">Lô sao kê đã nhập</span><span className="badge primary">SHA-256</span></div>
             <div className="kpi-val">{wf?.importBatchesCount ?? 0}</div>
             <div className="kpi-sub"><span>{wf?.totalSourceLines ?? 0} dòng NH/Sàn/COD</span><span className="badge info">Nạp file →</span></div>
           </div>
           <div className="kpi clickable" style={{ cursor: 'pointer' }} onClick={() => nav('/three-way')}>
-            <div className="kpi-top"><span className="kpi-label">B3 · Chưa khớp 3 chiều</span><span className={`badge ${(wf?.unmatchedThreeWayLines || 0) > 0 ? 'warning' : 'success'}`}>3-Way</span></div>
+            <div className="kpi-top"><span className="kpi-label">Chưa khớp 3 bên</span><span className={`badge ${(wf?.unmatchedThreeWayLines || 0) > 0 ? 'warning' : 'success'}`}>3-Way</span></div>
             <div className="kpi-val">{wf?.unmatchedThreeWayLines ?? 0}</div>
             <div className="kpi-sub"><span>Tỷ lệ khớp {s?.matchRatePct ?? 0}%</span><span className="delta-up">Auto-Match →</span></div>
           </div>
           <div className="kpi clickable" style={{ cursor: 'pointer' }} onClick={() => nav('/disputes')}>
-            <div className="kpi-top"><span className="kpi-label">B4 · Tiền treo &amp; Lệch mở</span><span className={`badge ${(s?.openDisputeCount || 0) > 0 ? 'danger' : 'success'}`}>SLA</span></div>
+            <div className="kpi-top"><span className="kpi-label">Tiền treo &amp; chênh lệch đang mở</span><span className={`badge ${(s?.openDisputeCount || 0) > 0 ? 'danger' : 'success'}`}>SLA</span></div>
             <div className="kpi-val" style={{ color: (s?.openDisputeCount || 0) > 0 ? 'var(--err)' : 'var(--ok)' }}>{s?.openDisputeCount ?? 0}</div>
             <div className="kpi-sub"><span>Giá trị: {fmtMoney(s?.unresolvedDiscrepancyValue)}</span><span className="delta-warn">Xử lý →</span></div>
           </div>
           <div className="kpi clickable" style={{ cursor: 'pointer' }} onClick={() => nav('/ar/netting')}>
-            <div className="kpi-top"><span className="kpi-label">B5–B6 · Netting &amp; TT48</span><span className="badge warning">131↔331</span></div>
+            <div className="kpi-top"><span className="kpi-label">Cấn trừ &amp; dự phòng</span><span className="badge warning">131↔331</span></div>
             <div className="kpi-val">{fmtMoney(s?.tt48ProvisionTotal)}</div>
             <div className="kpi-sub"><span>{wf?.pendingNettingCount ?? 0} lệnh Netting chờ duyệt</span><span className="badge primary">Cấn trừ →</span></div>
           </div>

@@ -12,43 +12,44 @@ import { PartnersPage, PartnerDrawer, PartnerFormModal, StatementsPage, Statemen
 import { ReconBiPage, ToleranceRulesPage, OrgsPage } from './pages/BiMasters'
 import { ImportBatchesPage, NettingBatchesPage, PortalConfirmPage, ChannelsLogisticsMasterPage, TermsReasonsPeriodsAuditPage } from './pages/Wave23EnterprisePages'
 
+const G1 = 'Dữ liệu đầu vào', G2 = 'Đối chiếu & xử lý chênh lệch', G3 = 'Cấn trừ & công nợ', G4 = 'Báo cáo & kiểm soát'
 const MODULES = [
   {
-    key: 'intake', label: '1. Danh bạ & Nạp Sao kê', icon: 'file', path: '/',
+    key: 'intake', label: 'Danh bạ & Nạp sao kê', icon: 'file', path: '/',
     match: (p) => p === '/' || p.startsWith('/partners') || p.startsWith('/masters/channels') || p.startsWith('/imports'),
     subs: [
-      { to: '/', label: 'Điều hành & Luồng 7 Bước', icon: 'dash', end: true, group: '1. Đầu vào & Danh bạ (B1–B2)' },
-      { to: '/partners', label: 'Đối tác Công nợ & Sổ cái', icon: 'users', group: '1. Đầu vào & Danh bạ (B1–B2)' },
-      { to: '/masters/channels', label: 'Ngân hàng 112 / Sàn / COD', icon: 'bar', group: '1. Đầu vào & Danh bạ (B1–B2)' },
-      { to: '/imports', label: 'Import Sao kê (SHA-256)', icon: 'file', group: '1. Đầu vào & Danh bạ (B1–B2)' }
+      { to: '/', label: 'Tổng quan điều hành', icon: 'dash', end: true, group: G1 },
+      { to: '/partners', label: 'Đối tác Công nợ & Sổ cái', icon: 'users', group: G1 },
+      { to: '/masters/channels', label: 'Ngân hàng / Sàn / Vận chuyển COD', icon: 'bar', group: G1 },
+      { to: '/imports', label: 'Nhập sao kê ngân hàng', icon: 'file', group: G1 }
     ]
   },
   {
-    key: 'threeway', label: '2. Khớp 3 Chiều & Ngoại lệ', icon: 'threeway', path: '/three-way',
+    key: 'threeway', label: 'Đối chiếu & Xử lý chênh lệch', icon: 'threeway', path: '/three-way',
     match: (p) => p.startsWith('/three-way') || p.startsWith('/disputes') || p.startsWith('/masters/rules'),
     subs: [
-      { to: '/three-way', label: 'Bàn làm việc 3 Chiều', icon: 'threeway', group: '2. Khớp lệnh & Ngoại lệ (B3–B4)' },
-      { to: '/masters/rules', label: 'Ngưỡng dung sai (Rules)', icon: 'sliders', group: '2. Khớp lệnh & Ngoại lệ (B3–B4)' },
-      { to: '/disputes', label: 'Xử lý Tiền treo & Lệch phí', icon: 'dispute', group: '2. Khớp lệnh & Ngoại lệ (B3–B4)' }
+      { to: '/three-way', label: 'Đối chiếu 3 bên', icon: 'threeway', group: G2 },
+      { to: '/masters/rules', label: 'Mức chênh lệch cho phép', icon: 'sliders', group: G2 },
+      { to: '/disputes', label: 'Xử lý Tiền treo & Lệch phí', icon: 'dispute', group: G2 }
     ]
   },
   {
-    key: 'netting', label: '3. Netting, Portal & TT48', icon: 'aging', path: '/ar/netting',
+    key: 'netting', label: 'Cấn trừ & Xác nhận công nợ', icon: 'aging', path: '/ar/netting',
     match: (p) => p.toLowerCase().startsWith('/aging') || p.startsWith('/statements') || p.startsWith('/ar/') || p.startsWith('/portal'),
     subs: [
-      { to: '/statements', label: 'Bảng đối soát định kỳ', icon: 'doc', group: '3. Cấn trừ & Dự phòng (B5–B6)' },
-      { to: '/ar/netting', label: 'Bù trừ Công nợ 131↔331', icon: 'sliders', group: '3. Cấn trừ & Dự phòng (B5–B6)' },
-      { to: '/portal/PORTAL-GP-202601', label: 'Portal Đối tác OTP', icon: 'doc', group: '3. Cấn trừ & Dự phòng (B5–B6)' },
-      { to: '/aging', label: 'Tuổi nợ AR/AP & TT48', icon: 'aging', group: '3. Cấn trừ & Dự phòng (B5–B6)' }
+      { to: '/statements', label: 'Bảng đối soát định kỳ', icon: 'doc', group: G3 },
+      { to: '/ar/netting', label: 'Bù trừ công nợ phải thu – phải trả', icon: 'sliders', group: G3 },
+      { to: '/portal/PORTAL-GP-202601', label: 'Cổng xác nhận của đối tác', icon: 'doc', group: G3 },
+      { to: '/aging', label: 'Tuổi nợ phải thu / phải trả', icon: 'aging', group: G3 }
     ]
   },
   {
-    key: 'bi', label: '4. Thác nước & Quản trị', icon: 'bar', path: '/reports',
+    key: 'bi', label: 'Báo cáo & Quản trị', icon: 'bar', path: '/reports',
     match: (p) => p.startsWith('/reports') || p.startsWith('/masters/periods') || p.startsWith('/masters/orgs') || p === '/Org',
     subs: [
-      { to: '/reports', label: 'DSO / Waterfall / Recon BI', icon: 'bar', group: '4. Quyết toán & Kiểm soát (B7)' },
-      { to: '/masters/periods', label: 'Kỳ Khóa sổ, Điều khoản & Audit', icon: 'doc', group: '4. Quyết toán & Kiểm soát (B7)' },
-      { to: '/masters/orgs', label: 'Tổ chức / Multi-Tenant', icon: 'org', group: '4. Quyết toán & Kiểm soát (B7)' }
+      { to: '/reports', label: 'Báo cáo & biểu đồ', icon: 'bar', group: G4 },
+      { to: '/masters/periods', label: 'Khóa sổ, điều khoản & nhật ký', icon: 'doc', group: G4 },
+      { to: '/masters/orgs', label: 'Tổ chức / Đơn vị', icon: 'org', group: G4 }
     ]
   }
 ]
@@ -71,7 +72,7 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
   const nav = useNavigate()
   const { exportConfig } = useVinaPageExportContext()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [openGroups, setOpenGroups] = useState(() => [findActiveSub(loc.pathname).group])
+  const [openGroups, setOpenGroups] = useState([])
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [subFilter, setSubFilter] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
@@ -86,11 +87,6 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
 
   const activeMod = useMemo(() => MODULES.find(m => m.match(loc.pathname)) || MODULES[0], [loc.pathname])
   const activeSub = useMemo(() => ALL_SUBS.find(s => loc.pathname.toLowerCase() === s.to.toLowerCase()) || activeMod.subs[0], [activeMod, loc.pathname])
-
-  useEffect(() => {
-    const g = activeSub?.group
-    if (g) setOpenGroups(prev => (prev.includes(g) ? prev : [...prev, g]))
-  }, [activeSub?.group, loc.pathname])
 
   const exportAllowed = EXPORT_ROUTES.some(r => loc.pathname.toLowerCase() === r.toLowerCase())
   const canExcel = exportAllowed && typeof exportConfig?.onExportExcel === 'function'
@@ -108,14 +104,14 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
   const cmdItems = useMemo(() => {
     const all = [
       { label: 'Bảng điều khiển công nợ', cat: 'Điều hành', to: '/' },
-      { label: 'Báo cáo DSO, Waterfall & Recon BI', cat: 'Điều hành', to: '/reports' },
+      { label: 'Báo cáo & biểu đồ đối soát', cat: 'Điều hành', to: '/reports' },
       { label: 'Bàn làm việc Đối soát 3 Chiều', cat: 'Đối soát', to: '/three-way' },
       { label: 'Lịch sử Import Sao kê Đa nguồn', cat: 'Đối soát', to: '/imports' },
       { label: 'Tranh chấp & Phê duyệt Write-Off', cat: 'Ngoại lệ', to: '/disputes' },
-      { label: 'Phân tích Tuổi nợ AR/AP & TT48', cat: 'Công nợ', to: '/aging' },
+      { label: 'Phân tích tuổi nợ phải thu / phải trả', cat: 'Công nợ', to: '/aging' },
       { label: 'Danh bạ Đối tác & Sổ cái', cat: 'Master', to: '/partners' },
       { label: 'Bảng đối soát định kỳ', cat: 'Công nợ', to: '/statements' },
-      { label: 'Bù trừ Công nợ 131 ↔ 331 (Netting)', cat: 'Công nợ', to: '/ar/netting' },
+      { label: 'Bù trừ công nợ phải thu – phải trả', cat: 'Công nợ', to: '/ar/netting' },
       { label: 'Portal Đối tác Xác nhận OTP', cat: 'Portal', to: '/portal/PORTAL-GP-202601' },
       { label: 'Ngân hàng 112, Sàn TMĐT & NVC COD', cat: 'Master', to: '/masters/channels' },
       { label: 'Quy tắc Ngưỡng dung sai (Dry-Run)', cat: 'Master', to: '/masters/rules' },
@@ -185,7 +181,7 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
           <div className="vc-brand-mark"><Icon name="brand" size={18} /></div>
           <div>
             <div className="vc-brand-name">MiniReconcile</div>
-            <div className="vc-brand-sub">3-Way Recon · AR/AP · TT48</div>
+            <div className="vc-brand-sub">Đối soát công nợ</div>
           </div>
         </div>
 
