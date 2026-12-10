@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Routes, Route, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from './api'
 import { Flash, Icon, Modal } from './components/Ui'
+import { VinaAppRail } from './vinacore-ui/index.js'
 import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer'
 import { VinaConsentCheckbox, submitVinaConsent, validateVinaConsentState } from './vinacore-ui/components/VinaConsentCheckbox'
 import { VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/components/VinaPageExportContext'
@@ -159,7 +160,9 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
   const ssoPortalUrl = session?.ssoPortalUrl || 'https://minisso.onrender.com/portal'
 
   return (
-    <div className="vc-shell">
+    <div style={{ display: 'flex', flexDirection: 'row', minHeight: '100vh', width: '100%' }}>
+    <VinaAppRail activeKey="ACC" />
+    <div className="vc-shell" style={{ flex: 1, minWidth: 0 }}>
       <header className="vc-topbar">
         <button
           type="button"
@@ -188,7 +191,7 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
 
         <div className="vc-top-context" aria-label="Vị trí màn hình hiện tại">
           <span className="vc-top-crumb-group">{activeMod.label}</span>
-          <span style={{ color: 'rgba(255,255,255,0.45)' }}>/</span>
+          <span style={{ color: '#94a3b8' }}>/</span>
           <strong className="vc-top-crumb-page">{exportConfig?.title || activeSub?.label}</strong>
         </div>
 
@@ -205,7 +208,7 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
             <div className="vc-sso-pill">
               <button
                 type="button"
-                style={{ border: 'none', background: 'transparent', color: '#fff', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5, padding: 0, fontFamily: 'inherit', fontSize: 12 }}
+                style={{ border: 'none', background: 'transparent', color: '#0e223d', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5, padding: 0, fontFamily: 'inherit', fontSize: 12 }}
                 onClick={() => setSessionModalOpen(true)}
               >
                 {session.tenant && <span className="vc-sso-tenant">{session.tenant}</span>}
@@ -363,6 +366,7 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
           </div>
         </Modal>
       )}
+    </div>
     </div>
   )
 }
