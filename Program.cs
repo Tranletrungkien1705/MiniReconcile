@@ -113,7 +113,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
         var h = u.Host.ToLowerInvariant();
         if (h == "localhost" || h == "127.0.0.1") return true;
         // Chỉ cho phép các host cụ thể; mở rộng qua biến môi trường CORS_ALLOWED_HOSTS (phân tách dấu phẩy).
-        var allowedHosts = new[] { "minireconcile.onrender.com", "minisso.onrender.com", "minisso-pw2f.onrender.com" }
+        var allowedHosts = new[] { "minireconcile.onrender.com", "minisso-pw2f.onrender.com", "minisso-pw2f.onrender.com" }
             .Concat((Environment.GetEnvironmentVariable("CORS_ALLOWED_HOSTS") ?? string.Empty)
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         return allowedHosts.Contains(h, StringComparer.OrdinalIgnoreCase);
