@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Routes, Route, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Routes, Route, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from './api'
 import { Flash, Icon, Modal } from './components/Ui'
-import { VinaAppSwitcherButton, VinaNotifBell, VinaRowDetailHost, VinaLanguageSwitcher } from './vinacore-ui/index.js'
+import { VinaNotifBell, VinaRowDetailHost, VinaLanguageSwitcher, VinaSkyTopbar } from './vinacore-ui/index.js'
 import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer'
 import { VinaConsentCheckbox, submitVinaConsent, validateVinaConsentState } from './vinacore-ui/components/VinaConsentCheckbox'
 import { VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/components/VinaPageExportContext'
@@ -72,22 +72,37 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
   const loc = useLocation()
   const nav = useNavigate()
   const { exportConfig } = useVinaPageExportContext()
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [openGroups, setOpenGroups] = useState({})
-  const [mobileNavOpen, setMobileNavOpen] = useState(false)
-  const [subFilter, setSubFilter] = useState('')
   const [cmdOpen, setCmdOpen] = useState(false)
   const [cmdQ, setCmdQ] = useState('')
   const [exportBusy, setExportBusy] = useState('')
   const [sessionModalOpen, setSessionModalOpen] = useState(false)
   const downOnCmdBackdrop = useRef(false)
 
-  useEffect(() => {
-    setMobileNavOpen(false)
-  }, [loc.pathname])
-
   const activeMod = useMemo(() => MODULES.find(m => m.match(loc.pathname)) || MODULES[0], [loc.pathname])
   const activeSub = useMemo(() => ALL_SUBS.find(s => loc.pathname.toLowerCase() === s.to.toLowerCase()) || activeMod.subs[0], [activeMod, loc.pathname])
+
+  const skyGroups = useMemo(() => [
+    {
+      id: 'intake',
+      label: G1,
+      items: MODULES[0].subs.map(s => ({ id: s.to, label: s.label, to: s.to, end: s.end }))
+    },
+    {
+      id: 'threeway',
+      label: G2,
+      items: MODULES[1].subs.map(s => ({ id: s.to, label: s.label, to: s.to }))
+    },
+    {
+      id: 'netting',
+      label: G3,
+      items: MODULES[2].subs.map(s => ({ id: s.to, label: s.label, to: s.to }))
+    },
+    {
+      id: 'bi',
+      label: G4,
+      items: MODULES[3].subs.map(s => ({ id: s.to, label: s.label, to: s.to }))
+    }
+  ], [])
 
   const exportAllowed = EXPORT_ROUTES.some(r => loc.pathname.toLowerCase() === r.toLowerCase()) ||
     /^\/(statements|partners|disputes)\/[^/]+$/i.test(loc.pathname)
@@ -124,16 +139,6 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
     return k ? all.filter(x => x.label.toLowerCase().includes(k) || x.cat.toLowerCase().includes(k)) : all
   }, [cmdQ])
 
-  const filteredSubs = ALL_SUBS.filter(s => !subFilter.trim() || s.label.toLowerCase().includes(subFilter.trim().toLowerCase()))
-  const filtering = subFilter.trim().length > 0
-  const groupedSubs = filteredSubs.reduce((acc, s) => {
-    const last = acc[acc.length - 1]
-    if (last && last.name === s.group) last.items.push(s)
-    else acc.push({ name: s.group, items: [s] })
-    return acc
-  }, [])
-  const toggleGroup = (name) => setOpenGroups(prev => ({ ...prev, [name]: !prev[name] }))
-
   const handleOrgSwitch = async (id) => {
     await api.switchOrg(id)
     window.location.reload()
@@ -158,113 +163,19 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
   const ssoPortalUrl = session?.ssoPortalUrl || 'https://minisso-pw2f.onrender.com/portal'
 
   return (
-    <div className="vc-shell">
+    <div className="vsky-shell">
       <VinaRowDetailHost />
-      {mobileNavOpen ? (
-        <div className="vc-mobile-backdrop" aria-hidden="true" onClick={() => setMobileNavOpen(false)} />
-      ) : null}
-
-      <aside className={`vc-sidebar${sidebarCollapsed ? ' collapsed' : ''}${mobileNavOpen ? ' mobile-open' : ''}`} aria-label="Điều hướng MiniReconcile">
-        <div className="vc-sidebar-head">
-          <div className="vc-brand" onClick={() => { nav('/'); setMobileNavOpen(false) }}>
-            <div className="vc-brand-mark"><Icon name="brand" size={18} /></div>
-            <div style={{ minWidth: 0 }}>
-              <div className="vc-brand-name">MiniReconcile</div>
-              <div className="vc-brand-sub">Đối soát công nợ</div>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="vc-sidebar-close rec-mobile-close"
-            aria-label="Đóng menu"
-            onClick={() => setMobileNavOpen(false)}
-          >
-            <Icon name="close" size={16} />
-          </button>
-        </div>
-        <div className="vc-sidebar-search">
-          <input
-            type="text"
-            placeholder="Lọc chức năng / Master..."
-            aria-label="Lọc chức năng / Master"
-            value={subFilter}
-            onChange={e => setSubFilter(e.target.value)}
-          />
-        </div>
-        <nav className="vc-subnav" aria-label="Menu chức năng">
-          {groupedSubs.map(g => {
-            const isOpen = filtering || Boolean(openGroups[g.name])
-            return (
-              <div key={g.name} className="vc-sidebar-group">
-                <button
-                  type="button"
-                  className="vc-nav-group vc-nav-group-btn"
-                  aria-expanded={isOpen}
-                  onClick={() => toggleGroup(g.name)}
-                >
-                  <span className="vc-nav-group-label">{g.name}</span>
-                  <span className="vc-nav-group-chev" aria-hidden="true">
-                    <Icon name={isOpen ? 'chevDown' : 'chevRight'} size={15} />
-                  </span>
-                </button>
-                {isOpen && g.items.map(s => (
-                  <NavLink
-                    key={s.to}
-                    to={s.to}
-                    end={s.end}
-                    onClick={() => setMobileNavOpen(false)}
-                    className={({ isActive }) => `vc-sublink${isActive ? ' active' : ''}`}
-                  >
-                    <Icon name={s.icon} size={15} /><span>{s.label}</span>
-                  </NavLink>
-                ))}
-              </div>
-            )
-          })}
-        </nav>
-        <div className="vc-sidebar-foot">
-          <button
-            type="button"
-            className="btn xs ghost"
-            onClick={() => { onOpenConsent(); setMobileNavOpen(false) }}
-          >
-            Quyền riêng tư
-          </button>
-          <span className="badge primary">TT48 · PRO</span>
-        </div>
-      </aside>
-
-      <div className="vc-main-wrap">
-        <header className="vc-topbar">
-          <div className="vc-topbar-left">
-            <button
-              type="button"
-              className="vc-hamburger-btn rec-hamburger-btn"
-              aria-label="Mở menu điều hướng"
-              aria-expanded={mobileNavOpen}
-              onClick={() => setMobileNavOpen(v => !v)}
-            >
-              <Icon name="menu" size={18} />
-            </button>
-            <button
-              type="button"
-              className="vc-sidebar-toggle-btn rec-sidebar-toggle"
-              title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-              aria-label={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
-              aria-pressed={sidebarCollapsed}
-              onClick={() => setSidebarCollapsed(v => !v)}
-            >
-              <Icon name={sidebarCollapsed ? 'panelOpen' : 'panelClose'} size={17} />
-            </button>
-            <VinaAppSwitcherButton />
-            <div className="vc-top-context" aria-label="Vị trí màn hình hiện tại">
-              <span className="vc-top-crumb-group">{activeMod.label}</span>
-              <span style={{ color: '#94a3b8' }}>/</span>
-              <strong className="vc-top-crumb-page">{exportConfig?.title || activeSub?.label}</strong>
-            </div>
-          </div>
-
-          <div className="vc-top-right">
+      <VinaSkyTopbar
+        brandName="MiniReconcile"
+        brandMark="MR"
+        brandIcon={<Icon name="brand" size={16} />}
+        onBrandClick={() => nav('/')}
+        groups={skyGroups}
+        activePath={loc.pathname}
+        onNavigate={(item) => { if (item.to) nav(item.to) }}
+        showAppSwitcher={true}
+        rightSlot={
+          <>
             <VinaNotifBell />
             <VinaLanguageSwitcher />
             {orgState.items?.length > 0 && (
@@ -297,45 +208,45 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
                 </a>
               </>
             )}
-          </div>
-        </header>
+          </>
+        }
+      />
 
-        <main className="vc-main">
-          <div className="vc-subbar">
-            <div className="breadcrumb"><span>{activeMod.label}</span><span>/</span><strong>{exportConfig?.title || activeSub?.label}</strong></div>
-            <div className="row">
-              {canExcel && (
-                <button
-                  type="button"
-                  className="btn ghost sm"
-                  disabled={!!exportBusy}
-                  onClick={() => handleExport('xlsx')}
-                  title={`Xuất Excel (.xlsx) · ${exportConfig?.title || activeSub?.label}`}
-                >
-                  <Icon name="file" size={13} /> {exportBusy === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}
-                </button>
-              )}
-              {canPdf && (
-                <button
-                  type="button"
-                  className="btn ghost sm"
-                  disabled={!!exportBusy}
-                  onClick={() => handleExport('pdf')}
-                  title={`In / Tải PDF · ${exportConfig?.title || activeSub?.label}`}
-                >
-                  <Icon name="printer" size={13} /> {exportBusy === 'pdf' ? 'Đang tạo...' : 'In / Tải PDF'}
-                </button>
-              )}
-              <button type="button" className="btn ghost sm" onClick={() => onTrigger('newPartner')}>+ Thêm đối tác</button>
-              <button type="button" className="btn sm" onClick={() => onTrigger('newStatement')}><Icon name="plus" size={14} /> Lập bảng đối soát</button>
-            </div>
+      <main className="vsky-main">
+        <div className="vc-subbar">
+          <div className="breadcrumb"><span>{activeMod.label}</span><span>/</span><strong>{exportConfig?.title || activeSub?.label}</strong></div>
+          <div className="row">
+            {canExcel && (
+              <button
+                type="button"
+                className="btn ghost sm"
+                disabled={!!exportBusy}
+                onClick={() => handleExport('xlsx')}
+                title={`Xuất Excel (.xlsx) · ${exportConfig?.title || activeSub?.label}`}
+              >
+                <Icon name="file" size={13} /> {exportBusy === 'xlsx' ? 'Đang xuất...' : 'Xuất Excel (.xlsx)'}
+              </button>
+            )}
+            {canPdf && (
+              <button
+                type="button"
+                className="btn ghost sm"
+                disabled={!!exportBusy}
+                onClick={() => handleExport('pdf')}
+                title={`In / Tải PDF · ${exportConfig?.title || activeSub?.label}`}
+              >
+                <Icon name="printer" size={13} /> {exportBusy === 'pdf' ? 'Đang tạo...' : 'In / Tải PDF'}
+              </button>
+            )}
+            <button type="button" className="btn ghost sm" onClick={() => onTrigger('newPartner')}>+ Thêm đối tác</button>
+            <button type="button" className="btn sm" onClick={() => onTrigger('newStatement')}><Icon name="plus" size={14} /> Lập bảng đối soát</button>
           </div>
-          <div className="content-body">
-            <Flash msg={flash} />
-            <Outlet />
-          </div>
-        </main>
-      </div>
+        </div>
+        <div className="content-body">
+          <Flash msg={flash} />
+          <Outlet />
+        </div>
+      </main>
 
       {cmdOpen && (
         <div
