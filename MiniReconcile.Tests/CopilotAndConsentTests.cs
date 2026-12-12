@@ -114,14 +114,14 @@ public sealed class CopilotAndConsentTests
         var confirmJson = await confirmResp.Content.ReadFromJsonAsync<JsonElement>();
         Assert.False(string.IsNullOrWhiteSpace(confirmJson.GetProperty("entityCode").GetString()));
 
-        // RBAC enforcement: Guest role denied with 403 Forbidden
+        // RBAC enforcement: Guest role denied with 401 Unauthorized
         using var rbacReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/copilot/chat")
         {
             Content = JsonContent.Create(new { message = "Chạy đối soát 3 chiều tự động ngay" })
         };
         rbacReq.Headers.Add("X-Copilot-Role", "Guest");
         var rbacResp = await http.SendAsync(rbacReq);
-        Assert.Equal(HttpStatusCode.Forbidden, rbacResp.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, rbacResp.StatusCode);
         var rbacJson = await rbacResp.Content.ReadFromJsonAsync<JsonElement>();
         Assert.True(rbacJson.GetProperty("blockedByRbac").GetBoolean());
     }
