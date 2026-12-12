@@ -588,6 +588,13 @@ public class ApiV1Controller : ControllerBase
     public async Task<IActionResult> ImportBatches([FromQuery] string? sourceType = null, [FromQuery] string? q = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
         => Ok(await W23.GetImportBatchesAsync(sourceType, q, page, pageSize));
 
+    [HttpGet("imports/batches/{id:int}")]
+    public async Task<IActionResult> ImportBatchDetail(int id)
+    {
+        var detail = await W23.GetImportBatchDetailAsync(id);
+        return detail == null ? NotFound(new { error = "Không tìm thấy lô nạp sao kê." }) : Ok(detail);
+    }
+
     [HttpPost("tolerance-rules/{id:int}/dry-run")]
     public async Task<IActionResult> DryRunRule(int id)
     {
@@ -835,6 +842,13 @@ public class ApiV1Controller : ControllerBase
     [HttpGet("netting-batches")]
     public async Task<IActionResult> NettingBatches([FromQuery] string? q = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
         => Ok(await W23.GetNettingBatchesAsync(q, page, pageSize));
+
+    [HttpGet("netting-batches/{id:int}")]
+    public async Task<IActionResult> NettingBatchDetail(int id)
+    {
+        var detail = await W23.GetNettingBatchDetailAsync(id);
+        return detail == null ? NotFound(new { error = "Không tìm thấy lô bù trừ công nợ." }) : Ok(detail);
+    }
 
     [HttpPost("netting-batches")]
     public async Task<IActionResult> CreateNettingBatch([FromBody] NettingReq r)

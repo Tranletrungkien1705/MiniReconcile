@@ -189,4 +189,53 @@ public class Wave23ReconcileTests
             Assert.Equal("%PDF-", Encoding.ASCII.GetString(leakPdf, 0, 5));
         }
     }
+
+    [Fact]
+    public async Task ImportBatchDetail_And_NettingBatchDetail_ReturnFullWorkspaceData()
+    {
+        var (db, _, w23, _, conn) = await NewHarnessAsync();
+        using (conn)
+        {
+            // 1. Seeded import batch detail (fallback linking to channel lines)
+            var seededImp = await db.ImportBatches.FirstAsync();
+            var seededDetail = await w23.GetImportBatchDetailAsync(seededImp.Id);
+            Assert.NotNull(seededDetail);
+            Assert.Equal(seededImp.BatchNo, seededDetail!.Batch.BatchNo);
+            Assert.True(seededDetail.MatchStats.TotalLines > 0);
+
+            // 2. Freshly imported batch detail (direct ImportBatchId linking + audit logs)
+            var t = DateTime.Today.ToString("yyyy-MM-dd");
+            var bankCsv = $"{t},VCB-DET-01,25000000,KHACH THANH TOAN HD-DET-01,HD-DET-01,DL-HYD-GP";
+            var impRes = await w23.ImportStatementsAsync(new StatementImportReq("Bank", "VCB", "vcb_detail.csv", bankCsv, null, "recon_ops"));
+            var freshDetail = await w23.GetImportBatchDetailAsync(impRes.Batch.Id);
+            Assert.NotNull(freshDetail);
+            Assert.Equal("Bank", freshDetail!.LineKind);
+            Assert.False(freshDetail.LinkedByChannelFallback);
+            Assert.Single(freshDetail.BankLines);
+            Assert.Equal(25_000_000m, freshDetail.MatchStats.TotalNet);
+            Assert.NotEmpty(freshDetail.AuditLogs);
+            Assert.Null(await w23.GetImportBatchDetailAsync(999999));
+
+            // 3. Netting batch detail (Draft -> projected impact, Approved -> posted ledger entries)
+            var ghtk = await db.Partners.FirstAsync(p => p.Code == "VC-GHTK");
+            var (okNet, _, nb) = await w23.CreateNettingBatchAsync(ghtk.Id, 6_000_000m, "maker_det", "Chi tiết bù trừ COD");
+            Assert.True(okNet);
+            var draftDetail = await w23.GetNettingBatchDetailAsync(nb!.Id);
+            Assert.NotNull(draftDetail);
+            Assert.NotNull(draftDetail!.Partner);
+            Assert.Equal("VC-GHTK", draftDetail.Partner!.Code);
+            Assert.Equal(2, draftDetail.LedgerImpact.Count);
+            Assert.All(draftDetail.LedgerImpact, r => Assert.Null(r.Id));
+            Assert.NotEmpty(draftDetail.AuditLogs);
+
+            var (okApp, _, _) = await w23.ApproveNettingBatchAsync(nb.Id, "checker_det");
+            Assert.True(okApp);
+            var approvedDetail = await w23.GetNettingBatchDetailAsync(nb.Id);
+            Assert.NotNull(approvedDetail);
+            Assert.Equal("Approved", approvedDetail!.Batch.Status);
+            Assert.Equal(2, approvedDetail.LedgerImpact.Count);
+            Assert.All(approvedDetail.LedgerImpact, r => Assert.NotNull(r.Id));
+            Assert.Null(await w23.GetNettingBatchDetailAsync(999999));
+        }
+    }
 }

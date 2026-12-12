@@ -12,6 +12,7 @@ import { PartnersPage, PartnerFormModal, StatementsPage, StatementForm } from '.
 import { StatementDetailPage, PartnerDetailPage, DisputeDetailPage } from './pages/ReconcileWorkspaces'
 import { ReconBiPage, ToleranceRulesPage, OrgsPage } from './pages/BiMasters'
 import { ImportBatchesPage, NettingBatchesPage, ChannelsLogisticsMasterPage, TermsReasonsPeriodsAuditPage } from './pages/Wave23EnterprisePages'
+import { ImportBatchDetailPage, NettingBatchDetailPage } from './pages/Wave23DetailWorkspaces'
 import { PortalConfirmFullPage } from './pages/PortalConfirmFullPage'
 
 const G1 = 'Dữ liệu đầu vào', G2 = 'Đối chiếu & xử lý chênh lệch', G3 = 'Cấn trừ & công nợ', G4 = 'Báo cáo & kiểm soát'
@@ -106,7 +107,7 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
   ], [])
 
   const exportAllowed = EXPORT_ROUTES.some(r => loc.pathname.toLowerCase() === r.toLowerCase()) ||
-    /^\/(statements|partners|disputes)\/[^/]+$/i.test(loc.pathname)
+    /^\/(statements|partners|disputes|imports|ar\/netting)\/[^/]+$/i.test(loc.pathname)
   const canExcel = exportAllowed && typeof exportConfig?.onExportExcel === 'function'
   const canPdf = exportAllowed && typeof exportConfig?.onExportPdf === 'function'
 
@@ -481,6 +482,7 @@ export default function App() {
           <Route path="Aging" element={<AgingPage refreshKey={refreshKey} />} />
           <Route path="three-way" element={<ThreeWayPage refreshKey={refreshKey} />} />
           <Route path="imports" element={<ImportBatchesPage refreshKey={refreshKey} />} />
+          <Route path="imports/:id" element={<ImportBatchDetailPage onChanged={bump} />} />
           <Route path="disputes" element={<DisputesPage refreshKey={refreshKey} />} />
           <Route path="disputes/:id" element={<DisputeDetailPage onChanged={bump} />} />
           <Route path="partners" element={<PartnersPage refreshKey={refreshKey} onOpenPartner={openPartnerFull} onChanged={bump} />} />
@@ -489,6 +491,7 @@ export default function App() {
           <Route path="statements" element={<StatementsPage refreshKey={refreshKey} onOpenStatement={openStatementFull} onNewStatement={() => trigger('newStatement')} onChanged={bump} />} />
           <Route path="statements/:id" element={<StatementDetailPage onChanged={bump} />} />
           <Route path="ar/netting" element={<NettingBatchesPage refreshKey={refreshKey} />} />
+          <Route path="ar/netting/:id" element={<NettingBatchDetailPage onChanged={bump} />} />
           <Route path="portal" element={<PortalConfirmFullPage />} />
           <Route path="portal/:token" element={<PortalConfirmFullPage />} />
           <Route path="reports" element={<ReconBiPage refreshKey={refreshKey} />} />

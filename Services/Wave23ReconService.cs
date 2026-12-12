@@ -245,10 +245,143 @@ public sealed record DsoLeakageBiDto(
     List<object> DisputeAging,
     List<CashForecastBucketDto> CashForecast90Days);
 
+public sealed record ImportBatchMatchStatsDto(
+    int TotalLines,
+    int MatchedCount,
+    decimal MatchedAmount,
+    int UnmatchedCount,
+    decimal UnmatchedAmount,
+    int DiscrepancyCount,
+    decimal DiscrepancyAmount,
+    double MatchRatePct,
+    decimal TotalGross,
+    decimal TotalFee,
+    decimal TotalTax,
+    decimal TotalNet,
+    decimal TotalVariance);
+
+public sealed record ImportBatchBankLineDto(
+    int Id,
+    string BankCode,
+    string AccountNumber,
+    DateTime TransactionDate,
+    DateTime ValueDate,
+    string BankRefNo,
+    int? PartnerId,
+    string? PartnerCode,
+    string? PartnerName,
+    string Description,
+    int TxDirection,
+    decimal Amount,
+    string? ParsedDocNo,
+    int MatchStatus,
+    string MatchStatusText,
+    string MatchStatusCss,
+    string? MatchedGroupCode,
+    decimal VarianceAmount,
+    int? ImportBatchId);
+
+public sealed record ImportBatchPlatformLineDto(
+    int Id,
+    string SourceType,
+    string PlatformCode,
+    string OrderCode,
+    string? TrackingNo,
+    int? PartnerId,
+    string? PartnerName,
+    DateTime OrderDate,
+    DateTime SettlementDate,
+    decimal GrossAmount,
+    decimal PlatformFee,
+    decimal TaxWithheld,
+    decimal NetPayoutAmount,
+    string? BankRefNo,
+    int MatchStatus,
+    string MatchStatusText,
+    string MatchStatusCss,
+    string? MatchedGroupCode,
+    decimal VarianceAmount,
+    string? DiscrepancyReason,
+    int? ImportBatchId);
+
+public sealed record ImportBatchDetailDto(
+    ImportBatch Batch,
+    string StatusCode,
+    string StatusText,
+    string StatusCss,
+    string LineKind,
+    bool LinkedByChannelFallback,
+    ImportBatchMatchStatsDto MatchStats,
+    List<ImportBatchBankLineDto> BankLines,
+    List<ImportBatchPlatformLineDto> PlatformLines,
+    List<AuditLog> AuditLogs);
+
+public sealed record NettingPartnerSummaryDto(
+    int Id,
+    string Code,
+    string Name,
+    string PartnerType,
+    int Direction,
+    string DirectionText,
+    string? TaxCode,
+    string? Phone,
+    string? Email,
+    string? Address,
+    int PaymentTermDays,
+    decimal CreditLimit,
+    decimal OpeningBalance,
+    decimal OpeningApBalance,
+    string? BankAccountNo,
+    string? BankName,
+    string Status,
+    decimal CurrentBalance,
+    decimal ArDebit,
+    decimal ArCredit,
+    decimal ArNet,
+    decimal ApDebit,
+    decimal ApCredit,
+    decimal ApNet,
+    decimal MaxOffsettable,
+    Aging Aging);
+
+public sealed record NettingLedgerImpactRowDto(
+    int? Id,
+    DateTime EntryDate,
+    string DocNo,
+    string AccountCode,
+    string DirectionText,
+    string TypeText,
+    decimal Amount,
+    string StatusText,
+    string? ApprovedBy,
+    string? Note);
+
+public sealed record NettingPartnerLedgerRowDto(
+    int Id,
+    DateTime EntryDate,
+    string DocNo,
+    int Type,
+    string TypeText,
+    int Direction,
+    string DirectionText,
+    decimal Amount,
+    decimal Signed,
+    string ChannelCode,
+    string MatchStatusText,
+    string? Note);
+
+public sealed record NettingBatchDetailDto(
+    NettingBatch Batch,
+    NettingPartnerSummaryDto? Partner,
+    List<NettingLedgerImpactRowDto> LedgerImpact,
+    List<NettingPartnerLedgerRowDto> PartnerLedger,
+    List<AuditLog> AuditLogs);
+
 public interface IWave23ReconService
 {
     Task<StatementImportResult> ImportStatementsAsync(StatementImportReq req);
     Task<PagedResult<ImportBatch>> GetImportBatchesAsync(string? sourceType, string? q, int page, int pageSize);
+    Task<ImportBatchDetailDto?> GetImportBatchDetailAsync(int id);
     Task<DryRunResult> DryRunRuleAsync(int ruleId);
     Task<ThreeWayRunResult> RunSmartThreeWayMatchAsync(int? ruleId = null);
 
@@ -292,6 +425,7 @@ public interface IWave23ReconService
     Task<(bool ok, string msg, FiscalPeriod? row)> CloseFiscalPeriodAsync(int id, string toStatus, string actor, string? reason);
 
     Task<PagedResult<NettingBatch>> GetNettingBatchesAsync(string? q, int page, int pageSize);
+    Task<NettingBatchDetailDto?> GetNettingBatchDetailAsync(int id);
     Task<(bool ok, string msg, NettingBatch? row)> CreateNettingBatchAsync(int partnerId, decimal amount, string makerId, string? notes);
     Task<(bool ok, string msg, NettingBatch? row)> ApproveNettingBatchAsync(int id, string checkerId);
 
@@ -575,6 +709,174 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
                 || b.FileName.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
         }
         return ReconService.Paginate(all, page, pageSize);
+    }
+
+    public async Task<ImportBatchDetailDto?> GetImportBatchDetailAsync(int id)
+    {
+        var batch = await db.ImportBatches.FirstOrDefaultAsync(b => b.Id == id);
+        if (batch == null) return null;
+
+        var src = batch.SourceType ?? "Bank";
+        var ch = (batch.ChannelCode ?? "").Trim().ToUpperInvariant();
+        var isBankLike = src.Equals("Bank", StringComparison.OrdinalIgnoreCase)
+            || src.Equals("PaymentGateway", StringComparison.OrdinalIgnoreCase)
+            || ch is "VCB" or "TCB" or "ACB" or "BIDV" or "MB" or "VNPAY" or "MOMO";
+
+        var linkedByFallback = false;
+        var bankDtos = new List<ImportBatchBankLineDto>();
+        var platDtos = new List<ImportBatchPlatformLineDto>();
+
+        if (isBankLike)
+        {
+            var lines = await db.BankStatementLines
+                .Include(b => b.Partner)
+                .Where(b => b.ImportBatchId == batch.Id)
+                .OrderByDescending(b => b.TransactionDate)
+                .ThenByDescending(b => b.Id)
+                .ToListAsync();
+
+            if (lines.Count == 0 && batch.ImportedRows > 0)
+            {
+                linkedByFallback = true;
+                lines = await db.BankStatementLines
+                    .Include(b => b.Partner)
+                    .Where(b => b.BankCode == ch)
+                    .OrderByDescending(b => b.TransactionDate)
+                    .ThenByDescending(b => b.Id)
+                    .ToListAsync();
+            }
+
+            bankDtos = lines.Select(b =>
+            {
+                var st = Ui.Match(b.MatchStatus);
+                return new ImportBatchBankLineDto(
+                    b.Id, b.BankCode, b.AccountNumber, b.TransactionDate, b.ValueDate, b.BankRefNo,
+                    b.PartnerId, b.PartnerCode, b.Partner?.Name ?? b.CounterpartyName,
+                    b.Description, (int)b.TxDirection, b.Amount, b.ParsedDocNo,
+                    (int)b.MatchStatus, st.text, st.css, b.MatchedGroupCode, b.VarianceAmount, b.ImportBatchId);
+            }).ToList();
+        }
+        else
+        {
+            var lines = await db.PlatformCodLines
+                .Include(p => p.Partner)
+                .Where(p => p.ImportBatchId == batch.Id)
+                .OrderByDescending(p => p.SettlementDate)
+                .ThenByDescending(p => p.Id)
+                .ToListAsync();
+
+            if (lines.Count == 0 && batch.ImportedRows > 0)
+            {
+                linkedByFallback = true;
+                var byChannel = await db.PlatformCodLines
+                    .Include(p => p.Partner)
+                    .Where(p => p.SourceType == src && p.PlatformCode == ch)
+                    .OrderByDescending(p => p.SettlementDate)
+                    .ThenByDescending(p => p.Id)
+                    .ToListAsync();
+                lines = byChannel.Count > 0
+                    ? byChannel
+                    : await db.PlatformCodLines
+                        .Include(p => p.Partner)
+                        .Where(p => p.SourceType == src)
+                        .OrderByDescending(p => p.SettlementDate)
+                        .ThenByDescending(p => p.Id)
+                        .ToListAsync();
+            }
+
+            platDtos = lines.Select(p =>
+            {
+                var st = Ui.Match(p.MatchStatus);
+                return new ImportBatchPlatformLineDto(
+                    p.Id, p.SourceType, p.PlatformCode, p.OrderCode, p.TrackingNo,
+                    p.PartnerId, p.Partner?.Name, p.OrderDate, p.SettlementDate,
+                    p.GrossAmount, p.PlatformFee, p.TaxWithheld, p.NetPayoutAmount, p.BankRefNo,
+                    (int)p.MatchStatus, st.text, st.css, p.MatchedGroupCode, p.VarianceAmount, p.DiscrepancyReason, p.ImportBatchId);
+            }).ToList();
+        }
+
+        int totalLines, matchedCount, unmatchedCount, discrepancyCount;
+        decimal matchedAmt, unmatchedAmt, discrepancyAmt, totalGross, totalFee, totalTax, totalNet, totalVariance;
+
+        if (isBankLike)
+        {
+            totalLines = bankDtos.Count;
+            var matched = bankDtos.Where(x => x.MatchStatus is (int)ThreeWayMatchStatus.AutoMatched or (int)ThreeWayMatchStatus.MatchedWithTolerance or (int)ThreeWayMatchStatus.ManualMatched).ToList();
+            var unmatched = bankDtos.Where(x => x.MatchStatus == (int)ThreeWayMatchStatus.Unmatched).ToList();
+            var disc = bankDtos.Where(x => x.MatchStatus == (int)ThreeWayMatchStatus.Disputed || x.VarianceAmount != 0m).ToList();
+            matchedCount = matched.Count;
+            matchedAmt = matched.Sum(x => x.Amount);
+            unmatchedCount = unmatched.Count;
+            unmatchedAmt = unmatched.Sum(x => x.Amount);
+            discrepancyCount = disc.Count;
+            discrepancyAmt = disc.Sum(x => x.Amount);
+            totalGross = bankDtos.Sum(x => x.Amount);
+            totalFee = 0m;
+            totalTax = 0m;
+            totalNet = totalGross;
+            totalVariance = bankDtos.Sum(x => Math.Abs(x.VarianceAmount));
+        }
+        else
+        {
+            totalLines = platDtos.Count;
+            var matched = platDtos.Where(x => x.MatchStatus is (int)ThreeWayMatchStatus.AutoMatched or (int)ThreeWayMatchStatus.MatchedWithTolerance or (int)ThreeWayMatchStatus.ManualMatched).ToList();
+            var unmatched = platDtos.Where(x => x.MatchStatus == (int)ThreeWayMatchStatus.Unmatched).ToList();
+            var disc = platDtos.Where(x => x.MatchStatus == (int)ThreeWayMatchStatus.Disputed || x.VarianceAmount != 0m || !string.IsNullOrWhiteSpace(x.DiscrepancyReason)).ToList();
+            matchedCount = matched.Count;
+            matchedAmt = matched.Sum(x => x.NetPayoutAmount);
+            unmatchedCount = unmatched.Count;
+            unmatchedAmt = unmatched.Sum(x => x.NetPayoutAmount);
+            discrepancyCount = disc.Count;
+            discrepancyAmt = disc.Sum(x => x.NetPayoutAmount);
+            totalGross = platDtos.Sum(x => x.GrossAmount);
+            totalFee = platDtos.Sum(x => x.PlatformFee);
+            totalTax = platDtos.Sum(x => x.TaxWithheld);
+            totalNet = platDtos.Sum(x => x.NetPayoutAmount);
+            totalVariance = platDtos.Sum(x => Math.Abs(x.VarianceAmount));
+        }
+
+        var matchRatePct = totalLines > 0 ? Math.Round(matchedCount * 100.0 / totalLines, 1) : 0.0;
+        var stats = new ImportBatchMatchStatsDto(
+            totalLines, matchedCount, matchedAmt, unmatchedCount, unmatchedAmt,
+            discrepancyCount, discrepancyAmt, matchRatePct,
+            totalGross, totalFee, totalTax, totalNet, totalVariance);
+
+        string statusCode, statusText, statusCss;
+        if (batch.ImportedRows == 0 && batch.DuplicateRows > 0)
+        {
+            statusCode = "DuplicateOnly";
+            statusText = "Trùng lặp 100% (SHA-256)";
+            statusCss = "secondary";
+        }
+        else if (discrepancyCount > 0)
+        {
+            statusCode = "HasAnomalies";
+            statusText = $"Có {discrepancyCount} cảnh báo / lệch";
+            statusCss = "warning";
+        }
+        else if (batch.DuplicateRows > 0)
+        {
+            statusCode = "PartialDuplicate";
+            statusText = "Đã nạp (có lọc trùng)";
+            statusCss = "info";
+        }
+        else
+        {
+            statusCode = "Completed";
+            statusText = "Hoàn tất sạch";
+            statusCss = "success";
+        }
+
+        var audits = await db.AuditLogs
+            .Where(a => a.RecordId == batch.BatchNo || (a.EntityName == "ImportBatch" && a.Details.Contains(batch.BatchNo)))
+            .OrderByDescending(a => a.CreatedAt)
+            .Take(50)
+            .ToListAsync();
+
+        return new ImportBatchDetailDto(
+            batch, statusCode, statusText, statusCss,
+            isBankLike ? "Bank" : "Platform", linkedByFallback,
+            stats, bankDtos, platDtos, audits);
     }
 
     // ── 2. Tolerance Rule Dry-Run & Smart Multi-Match ───────────────────────
@@ -1588,6 +1890,98 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
             list = list.Where(x => x.BatchNo.Contains(s, StringComparison.OrdinalIgnoreCase) || x.PartnerName.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
         }
         return ReconService.Paginate(list, page, pageSize);
+    }
+
+    public async Task<NettingBatchDetailDto?> GetNettingBatchDetailAsync(int id)
+    {
+        var batch = await db.NettingBatches.FirstOrDefaultAsync(n => n.Id == id);
+        if (batch == null) return null;
+
+        var partner = await baseSvc.GetPartnerAsync(batch.PartnerId);
+        NettingPartnerSummaryDto? partnerDto = null;
+        var ledgerImpact = new List<NettingLedgerImpactRowDto>();
+        var partnerLedger = new List<NettingPartnerLedgerRowDto>();
+
+        if (partner != null)
+        {
+            var entries = await baseSvc.LedgerAsync(partner.Id);
+            var balance = await baseSvc.BalanceOfAsync(partner.Id);
+            var aging = await baseSvc.AgingForAsync(partner.Id, DateTime.Today);
+
+            var arEntries = entries.Where(e => e.Direction == LedgerDirection.AR).ToList();
+            var apEntries = entries.Where(e => e.Direction == LedgerDirection.AP).ToList();
+            var arDebit = arEntries.Where(e => e.Type == LedgerType.Debit).Sum(e => e.Amount);
+            var arCredit = arEntries.Where(e => e.Type == LedgerType.Credit).Sum(e => e.Amount);
+            var arNet = partner.OpeningBalance + arDebit - arCredit;
+
+            var apDebit = apEntries.Where(e => e.Type == LedgerType.Debit).Sum(e => e.Amount);
+            var apCredit = apEntries.Where(e => e.Type == LedgerType.Credit).Sum(e => e.Amount);
+            var apNet = partner.OpeningApBalance + apDebit - apCredit;
+            var maxOffsettable = Math.Min(Math.Max(0m, arNet), Math.Max(0m, apNet));
+
+            partnerDto = new NettingPartnerSummaryDto(
+                partner.Id, partner.Code, partner.Name, partner.PartnerType,
+                (int)partner.Direction, partner.Direction.ToString(),
+                partner.TaxCode, partner.Phone, partner.Email, partner.Address,
+                partner.PaymentTermDays, partner.CreditLimit,
+                partner.OpeningBalance, partner.OpeningApBalance,
+                partner.BankAccountNo, partner.BankName, partner.Status,
+                balance, arDebit, arCredit, arNet, apDebit, apCredit, apNet, maxOffsettable, aging);
+
+            var posted = entries
+                .Where(e => e.DocNo.StartsWith(batch.BatchNo, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(e => e.DocNo)
+                .ToList();
+
+            if (posted.Count > 0)
+            {
+                ledgerImpact = posted.Select(e => new NettingLedgerImpactRowDto(
+                    e.Id, e.EntryDate, e.DocNo,
+                    e.Direction == LedgerDirection.AR ? "TK 131 (Phải thu)" : "TK 331 (Phải trả)",
+                    e.Direction.ToString(), Ui.Ledger(e.Type), e.Amount,
+                    "Đã ghi sổ", e.ApprovedBy ?? batch.CheckerId, e.Note)).ToList();
+            }
+            else
+            {
+                var statusLbl = batch.Status == "Approved" ? "Đã ghi sổ (Seeded)" : "Dự kiến khi Checker duyệt";
+                ledgerImpact = new List<NettingLedgerImpactRowDto>
+                {
+                    new(null, batch.NettingDate, $"{batch.BatchNo}-131", "TK 131 (Phải thu)", "AR", "Thanh toán / Giảm nợ",
+                        batch.ArOffsetAmount, statusLbl, batch.CheckerId, $"Cấn trừ giảm phải thu 131 ({batch.BatchNo})"),
+                    new(null, batch.NettingDate, $"{batch.BatchNo}-331", "TK 331 (Phải trả)", "AP", "Thanh toán / Giảm nợ",
+                        batch.ApOffsetAmount, statusLbl, batch.CheckerId, $"Cấn trừ giảm phải trả 331 ({batch.BatchNo})")
+                };
+            }
+
+            partnerLedger = entries
+                .OrderByDescending(e => e.EntryDate)
+                .ThenByDescending(e => e.Id)
+                .Take(40)
+                .Select(e => new NettingPartnerLedgerRowDto(
+                    e.Id, e.EntryDate, e.DocNo, (int)e.Type, Ui.Ledger(e.Type),
+                    (int)e.Direction, e.Direction.ToString(), e.Amount, e.Signed,
+                    e.ChannelCode, Ui.Match(e.MatchStatus).text, e.Note))
+                .ToList();
+        }
+        else
+        {
+            var statusLbl = batch.Status == "Approved" ? "Đã ghi sổ" : "Dự kiến khi Checker duyệt";
+            ledgerImpact = new List<NettingLedgerImpactRowDto>
+            {
+                new(null, batch.NettingDate, $"{batch.BatchNo}-131", "TK 131 (Phải thu)", "AR", "Thanh toán / Giảm nợ",
+                    batch.ArOffsetAmount, statusLbl, batch.CheckerId, $"Cấn trừ giảm phải thu 131 ({batch.BatchNo})"),
+                new(null, batch.NettingDate, $"{batch.BatchNo}-331", "TK 331 (Phải trả)", "AP", "Thanh toán / Giảm nợ",
+                    batch.ApOffsetAmount, statusLbl, batch.CheckerId, $"Cấn trừ giảm phải trả 331 ({batch.BatchNo})")
+            };
+        }
+
+        var audits = await db.AuditLogs
+            .Where(a => a.RecordId == batch.BatchNo || (a.EntityName == "NettingBatch" && a.Details.Contains(batch.BatchNo)))
+            .OrderByDescending(a => a.CreatedAt)
+            .Take(50)
+            .ToListAsync();
+
+        return new NettingBatchDetailDto(batch, partnerDto, ledgerImpact, partnerLedger, audits);
     }
 
     public async Task<(bool ok, string msg, NettingBatch? row)> CreateNettingBatchAsync(int partnerId, decimal amount, string makerId, string? notes)

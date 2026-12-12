@@ -124,6 +124,7 @@ export const api = {
   // Wave 2 & 3: Importer, Dry-Run, Maker-Checker, Reversal, Credit Check, Portal
   importStatements: (b) => req('/imports/statements', { method: 'POST', body: b }),
   importBatches: (p) => req(`/imports/batches${qs(p)}`),
+  importBatch: (id) => req(`/imports/batches/${id}`),
   dryRunRule: (id) => req(`/tolerance-rules/${id}/dry-run`, { method: 'POST' }),
   smartRunThreeWay: (ruleId) => req('/three-way/smart-run', { method: 'POST', body: { ruleId: ruleId || null } }),
   proposeWriteOff: (id, b) => req(`/disputes/${id}/propose-writeoff`, { method: 'POST', body: b }),
@@ -168,6 +169,7 @@ export const api = {
   closeFiscalPeriod: (id, b) => req(`/fiscal-periods/${id}/close`, { method: 'POST', body: b }),
 
   nettingBatches: (p) => req(`/netting-batches${qs(p)}`),
+  nettingBatch: (id) => req(`/netting-batches/${id}`),
   createNettingBatch: (b) => req('/netting-batches', { method: 'POST', body: b }),
   approveNettingBatch: (id, b) => req(`/netting-batches/${id}/approve`, { method: 'POST', body: b }),
 

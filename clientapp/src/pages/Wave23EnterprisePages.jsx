@@ -93,6 +93,7 @@ export function StatementImporterModal({ onClose, onImported }) {
 }
 
 export function ImportBatchesPage({ refreshKey }) {
+  const nav = useNavigate()
   const [data, setData] = useState({ items: [], page: 1, pageSize: 15, totalCount: 0, totalPages: 1 })
   const [sourceType, setSourceType] = useState('')
   const [q, setQ] = useState('')
@@ -159,11 +160,11 @@ export function ImportBatchesPage({ refreshKey }) {
         </div>
 
         <div className="table-wrap">
-          <table>
-            <thead><tr><th>Mã lô</th><th>Nguồn / Kênh</th><th>Tệp nguồn</th><th className="right">Tổng / Nạp / Trùng</th><th className="right">Tổng giá trị</th><th>SHA-256 (Prefix)</th><th>Thời điểm</th></tr></thead>
+          <table data-no-row-detail="true">
+            <thead><tr><th>Mã lô</th><th>Nguồn / Kênh</th><th>Tệp nguồn</th><th className="right">Tổng / Nạp / Trùng</th><th className="right">Tổng giá trị</th><th>SHA-256 (Prefix)</th><th>Thời điểm</th><th className="right">Thao tác</th></tr></thead>
             <tbody>
               {rows.map(b => (
-                <tr key={b.id}>
+                <tr key={b.id} className="clickable" data-no-row-detail="true" onClick={() => nav(`/imports/${b.id}`)}>
                   <td className="mono" style={{ fontWeight: 700, color: 'var(--brand)' }}>{b.batchNo}</td>
                   <td><Badge text={`${b.sourceType} · ${b.channelCode}`} css="primary" /></td>
                   <td>{b.fileName}</td>
@@ -171,9 +172,12 @@ export function ImportBatchesPage({ refreshKey }) {
                   <td className="right tnum" style={{ fontWeight: 700 }}>{fmtMoney(b.totalAmount)}</td>
                   <td className="mono muted">{String(b.fileHashSha256 || '').slice(0, 14)}…</td>
                   <td className="muted">{fmtDateTime(b.importedAt)}</td>
+                  <td className="right" onClick={e => e.stopPropagation()}>
+                    <button type="button" className="btn ghost xs" onClick={() => nav(`/imports/${b.id}`)}>Chi tiết →</button>
+                  </td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={7} className="muted center" style={{ padding: 24 }}>Chưa có lô nạp dữ liệu.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={8} className="muted center" style={{ padding: 24 }}>Chưa có lô nạp dữ liệu.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -186,6 +190,7 @@ export function ImportBatchesPage({ refreshKey }) {
 }
 
 export function NettingBatchesPage({ refreshKey }) {
+  const nav = useNavigate()
   const [data, setData] = useState({ items: [], page: 1, pageSize: 15, totalCount: 0, totalPages: 1 })
   const [partners, setPartners] = useState([])
   const [q, setQ] = useState('')
@@ -256,11 +261,11 @@ export function NettingBatchesPage({ refreshKey }) {
         </div>
 
         <div className="table-wrap">
-          <table>
+          <table data-no-row-detail="true">
             <thead><tr><th>Mã Lô</th><th>Đối tác hai chiều</th><th>Ngày</th><th className="right">AR Offset (131)</th><th className="right">AP Offset (331)</th><th>Maker / Checker</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
             <tbody>
               {rows.map(n => (
-                <tr key={n.id}>
+                <tr key={n.id} className="clickable" data-no-row-detail="true" onClick={() => nav(`/ar/netting/${n.id}`)}>
                   <td className="mono" style={{ fontWeight: 700, color: 'var(--brand)' }}>{n.batchNo}</td>
                   <td><div style={{ fontWeight: 600 }}>{n.partnerName}</div><div className="muted">{n.notes}</div></td>
                   <td className="muted">{fmtDate(n.nettingDate)}</td>
@@ -268,8 +273,11 @@ export function NettingBatchesPage({ refreshKey }) {
                   <td className="right tnum" style={{ fontWeight: 700 }}>{fmtMoney(n.apOffsetAmount)}</td>
                   <td className="mono muted">{n.makerId} → {n.checkerId || 'Chờ duyệt'}</td>
                   <td><Badge text={n.status} css={n.status === 'Approved' ? 'success' : 'warning'} /></td>
-                  <td className="right">
-                    {n.status !== 'Approved' && <button type="button" className="btn success xs" onClick={() => approve(n.id)}>Duyệt (Checker)</button>}
+                  <td className="right" onClick={e => e.stopPropagation()}>
+                    <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
+                      {n.status !== 'Approved' && <button type="button" className="btn success xs" onClick={() => approve(n.id)}>Duyệt (Checker)</button>}
+                      <button type="button" className="btn ghost xs" onClick={() => nav(`/ar/netting/${n.id}`)}>Chi tiết →</button>
+                    </div>
                   </td>
                 </tr>
               ))}
