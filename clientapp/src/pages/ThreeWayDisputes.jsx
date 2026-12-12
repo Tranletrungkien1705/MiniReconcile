@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api, DISPUTE_STATUSES, fmtDate, fmtDateTime, fmtMoney } from '../api'
 import { Badge, Drawer, Field, Flash, Icon, Modal, Pager } from '../components/Ui'
 import { StatementImporterModal } from './Wave23EnterprisePages'
@@ -384,6 +385,7 @@ export function ThreeWayPage({ refreshKey }) {
 }
 
 export function DisputesPage({ refreshKey }) {
+  const nav = useNavigate()
   const [rows, setRows] = useState([])
   const [partners, setPartners] = useState([])
   const [status, setStatus] = useState('')
@@ -410,12 +412,8 @@ export function DisputesPage({ refreshKey }) {
 
   useEffect(() => { load() }, [status, refreshKey])
 
-  const openTicket = async (id) => {
-    const r = await api.dispute(id)
-    setDrawer(r.data)
-    setNote(r.data.resolutionNote || '')
-    setGlCode(r.data.proposedWriteOffGl || r.data.writeOffGlCode || '6425')
-    setWoAmount(String(r.data.proposedAmount || r.data.discrepancyAmount || ''))
+  const openTicket = (id) => {
+    nav(`/disputes/${id}`)
   }
 
   const proposeWo = async () => {
@@ -541,13 +539,13 @@ export function DisputesPage({ refreshKey }) {
         </div>
 
         <div className="table-wrap">
-          <table>
+          <table data-no-row-detail="true">
             <thead>
               <tr><th>Mã Ticket</th><th>Tiêu đề &amp; Đối tác</th><th>Kênh / Lý do</th><th>Chứng từ</th><th className="right">Chênh lệch</th><th>SLA</th><th>Trạng thái</th><th className="right">Thao tác</th></tr>
             </thead>
             <tbody>
               {paged.items.map(d => (
-                <tr key={d.id} className="clickable" onClick={() => openTicket(d.id)}>
+                <tr key={d.id} className="clickable" data-no-row-detail="true" onClick={() => openTicket(d.id)}>
                   <td className="mono" style={{ fontWeight: 700, color: 'var(--brand)' }}>{d.ticketNo}</td>
                   <td>
                     <div className="cell-ellipsis" style={{ fontWeight: 600, maxWidth: 260 }}>{d.title}</div>
@@ -708,7 +706,6 @@ export function DisputesPage({ refreshKey }) {
           </div>
         </Modal>
       )}
-      {showImport && <StatementImporterModal onClose={() => setShowImport(false)} onImported={res => { setMsg({ ok: true, text: `Đã import ${res.importedCount} dòng (${res.batch?.batchNo})` }); load() }} />}
     </>
   )
 }

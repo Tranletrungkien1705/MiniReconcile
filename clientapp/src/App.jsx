@@ -8,7 +8,8 @@ import { VinaConsentCheckbox, submitVinaConsent, validateVinaConsentState } from
 import { VinaPageExportProvider, useVinaPageExportContext } from './vinacore-ui/components/VinaPageExportContext'
 import { Dashboard, AgingPage } from './pages/DashboardAging'
 import { ThreeWayPage, DisputesPage } from './pages/ThreeWayDisputes'
-import { PartnersPage, PartnerDrawer, PartnerFormModal, StatementsPage, StatementDrawer, StatementForm } from './pages/PartnersStatements'
+import { PartnersPage, PartnerFormModal, StatementsPage, StatementForm } from './pages/PartnersStatements'
+import { StatementDetailPage, PartnerDetailPage, DisputeDetailPage } from './pages/ReconcileWorkspaces'
 import { ReconBiPage, ToleranceRulesPage, OrgsPage } from './pages/BiMasters'
 import { ImportBatchesPage, NettingBatchesPage, PortalConfirmPage, ChannelsLogisticsMasterPage, TermsReasonsPeriodsAuditPage } from './pages/Wave23EnterprisePages'
 
@@ -88,7 +89,8 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
   const activeMod = useMemo(() => MODULES.find(m => m.match(loc.pathname)) || MODULES[0], [loc.pathname])
   const activeSub = useMemo(() => ALL_SUBS.find(s => loc.pathname.toLowerCase() === s.to.toLowerCase()) || activeMod.subs[0], [activeMod, loc.pathname])
 
-  const exportAllowed = EXPORT_ROUTES.some(r => loc.pathname.toLowerCase() === r.toLowerCase())
+  const exportAllowed = EXPORT_ROUTES.some(r => loc.pathname.toLowerCase() === r.toLowerCase()) ||
+    /^\/(statements|partners|disputes)\/[^/]+$/i.test(loc.pathname)
   const canExcel = exportAllowed && typeof exportConfig?.onExportExcel === 'function'
   const canPdf = exportAllowed && typeof exportConfig?.onExportPdf === 'function'
 
@@ -300,7 +302,7 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
 
         <main className="vc-main">
           <div className="vc-subbar">
-            <div className="breadcrumb"><span>{activeMod.label}</span><span>/</span><strong>{activeSub?.label}</strong></div>
+            <div className="breadcrumb"><span>{activeMod.label}</span><span>/</span><strong>{exportConfig?.title || activeSub?.label}</strong></div>
             <div className="row">
               {canExcel && (
                 <button
@@ -384,6 +386,7 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
 }
 
 export default function App() {
+  const nav = useNavigate()
   const [orgState, setOrgState] = useState({ currentOrgId: '', items: [] })
   const loc = useLocation()
   const loggingOutRef = useRef(false)
@@ -399,11 +402,11 @@ export default function App() {
     ssoRegisterUrl: 'https://minisso-pw2f.onrender.com/register',
     ssoPortalUrl: 'https://minisso-pw2f.onrender.com/portal'
   })
-  const [openPartnerId, setOpenPartnerId] = useState(null)
-  const [openStmtId, setOpenStmtId] = useState(null)
   const [showPartnerForm, setShowPartnerForm] = useState(false)
   const [stmtPartnerInit, setStmtPartnerInit] = useState(null)
   const [showStmtForm, setShowStmtForm] = useState(false)
+  const openPartnerFull = useCallback((pid) => { if (pid) nav(`/partners/${pid}`) }, [nav])
+  const openStatementFull = useCallback((sid) => { if (sid) nav(`/statements/${sid}`) }, [nav])
   const [refreshKey, setRefreshKey] = useState(0)
   const [flash, setFlash] = useState(null)
   const [showConsent, setShowConsent] = useState(false)
@@ -561,15 +564,18 @@ export default function App() {
     <VinaPageExportProvider>
       <Routes>
         <Route path="/" element={<Layout orgState={orgState} session={session} onStartSsoLogin={startSsoLogin} onLogout={handleLogout} onTrigger={trigger} flash={flash} onFlash={showFlashMsg} onOpenConsent={() => { setConsentErr(''); setConsentDone(''); setShowConsent(true) }} />}>
-          <Route index element={<Dashboard refreshKey={refreshKey} onOpenPartner={setOpenPartnerId} onNewStatement={() => trigger('newStatement')} />} />
+          <Route index element={<Dashboard refreshKey={refreshKey} onOpenPartner={openPartnerFull} onNewStatement={() => trigger('newStatement')} />} />
           <Route path="aging" element={<AgingPage refreshKey={refreshKey} />} />
           <Route path="Aging" element={<AgingPage refreshKey={refreshKey} />} />
           <Route path="three-way" element={<ThreeWayPage refreshKey={refreshKey} />} />
           <Route path="imports" element={<ImportBatchesPage refreshKey={refreshKey} />} />
           <Route path="disputes" element={<DisputesPage refreshKey={refreshKey} />} />
-          <Route path="partners" element={<PartnersPage refreshKey={refreshKey} onOpenPartner={setOpenPartnerId} onChanged={bump} />} />
-          <Route path="masters/partners" element={<PartnersPage refreshKey={refreshKey} onOpenPartner={setOpenPartnerId} onChanged={bump} />} />
-          <Route path="statements" element={<StatementsPage refreshKey={refreshKey} onOpenStatement={setOpenStmtId} onNewStatement={() => trigger('newStatement')} onChanged={bump} />} />
+          <Route path="disputes/:id" element={<DisputeDetailPage onChanged={bump} />} />
+          <Route path="partners" element={<PartnersPage refreshKey={refreshKey} onOpenPartner={openPartnerFull} onChanged={bump} />} />
+          <Route path="partners/:id" element={<PartnerDetailPage onChanged={bump} onOpenCreateStatement={pid => { setStmtPartnerInit(pid); setShowStmtForm(true) }} />} />
+          <Route path="masters/partners" element={<PartnersPage refreshKey={refreshKey} onOpenPartner={openPartnerFull} onChanged={bump} />} />
+          <Route path="statements" element={<StatementsPage refreshKey={refreshKey} onOpenStatement={openStatementFull} onNewStatement={() => trigger('newStatement')} onChanged={bump} />} />
+          <Route path="statements/:id" element={<StatementDetailPage onChanged={bump} />} />
           <Route path="ar/netting" element={<NettingBatchesPage refreshKey={refreshKey} />} />
           <Route path="portal" element={<PortalConfirmPage />} />
           <Route path="portal/:token" element={<PortalConfirmPage />} />
@@ -579,12 +585,10 @@ export default function App() {
           <Route path="masters/periods" element={<TermsReasonsPeriodsAuditPage refreshKey={refreshKey} />} />
           <Route path="masters/orgs" element={<OrgsPage onSwitched={() => { reloadOrgs(); bump() }} />} />
           <Route path="Org" element={<OrgsPage onSwitched={() => { reloadOrgs(); bump() }} />} />
-          <Route path="*" element={<Dashboard refreshKey={refreshKey} onOpenPartner={setOpenPartnerId} onNewStatement={() => trigger('newStatement')} />} />
+          <Route path="*" element={<Dashboard refreshKey={refreshKey} onOpenPartner={openPartnerFull} onNewStatement={() => trigger('newStatement')} />} />
         </Route>
       </Routes>
 
-      {openPartnerId && <PartnerDrawer id={openPartnerId} onClose={() => setOpenPartnerId(null)} onChanged={bump} onOpenCreateStatement={pid => { setOpenPartnerId(null); setStmtPartnerInit(pid); setShowStmtForm(true) }} />}
-      {openStmtId && <StatementDrawer id={openStmtId} onClose={() => setOpenStmtId(null)} onChanged={bump} />}
       {showPartnerForm && <PartnerFormModal onClose={() => setShowPartnerForm(false)} onSaved={m => { setShowPartnerForm(false); notify(m) }} />}
       {showStmtForm && <StatementForm initialPartnerId={stmtPartnerInit} onClose={() => setShowStmtForm(false)} onSaved={m => { setShowStmtForm(false); notify(m) }} />}
 

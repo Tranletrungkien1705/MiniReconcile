@@ -81,13 +81,13 @@ export function PartnersPage({ refreshKey, onOpenPartner, onChanged }) {
         </div>
 
         <div className="table-wrap">
-          <table>
+          <table data-no-row-detail="true">
             <thead>
               <tr><th>Mã</th><th>Tên đối tác</th><th>Phân loại</th><th>MST / SĐT</th><th className="right">Dư AR hiện tại</th><th className="right">Quá hạn</th><th>Trạng thái</th><th className="right">Thao tác</th></tr>
             </thead>
             <tbody>
               {rows.map(p => (
-                <tr key={p.id} className="clickable" onClick={() => onOpenPartner(p.id)}>
+                <tr key={p.id} className="clickable" data-no-row-detail="true" onClick={() => onOpenPartner(p.id)}>
                   <td className="mono" style={{ fontWeight: 700, color: 'var(--brand)' }}>{p.code}</td>
                   <td>
                     <div className="cell-ellipsis" style={{ fontWeight: 600 }}>{p.name}</div>
@@ -355,11 +355,11 @@ export function StatementsPage({ refreshKey, onOpenStatement, onNewStatement, on
         </div>
 
         <div className="table-wrap">
-          <table>
+          <table data-no-row-detail="true">
             <thead><tr><th>Số bảng</th><th>Đối tác</th><th>Kỳ đối soát</th><th className="right">Đầu kỳ</th><th className="right">Nợ</th><th className="right">Có</th><th className="right">Cuối kỳ</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
             <tbody>
               {rows.map(s => (
-                <tr key={s.id} className="clickable" onClick={() => onOpenStatement(s.id)}>
+                <tr key={s.id} className="clickable" data-no-row-detail="true" onClick={() => onOpenStatement(s.id)}>
                   <td className="mono" style={{ fontWeight: 700, color: 'var(--brand)' }}>{s.no}</td>
                   <td className="cell-ellipsis" style={{ fontWeight: 600 }}>{s.partner}</td>
                   <td className="muted">{fmtDate(s.fromDate)} – {fmtDate(s.toDate)}</td>

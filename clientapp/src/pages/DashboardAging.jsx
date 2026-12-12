@@ -170,11 +170,11 @@ export function Dashboard({ refreshKey, onOpenPartner, onNewStatement }) {
             <span className="muted">Nhấn vào dòng để mở sổ cái</span>
           </div>
           <div className="table-wrap">
-            <table>
+            <table data-no-row-detail="true">
               <thead><tr><th>Đối tác</th><th className="right">Dư nợ</th><th className="right">Quá hạn</th></tr></thead>
               <tbody>
                 {d.top.map((t, i) => (
-                  <tr key={i} className="clickable" onClick={() => t.id && onOpenPartner(t.id)}>
+                  <tr key={i} className="clickable" data-no-row-detail="true" onClick={() => t.id && onOpenPartner(t.id)}>
                     <td style={{ fontWeight: 600 }}>{t.partner}</td>
                     <td className="right tnum" style={{ fontWeight: 700 }}>{fmtMoney(t.balance)}</td>
                     <td className="right tnum" style={{ color: t.overdue > 0 ? 'var(--err)' : 'var(--muted)', fontWeight: 600 }}>{fmtMoney(t.overdue)}</td>
