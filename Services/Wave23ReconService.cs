@@ -100,6 +100,53 @@ public sealed record PortalStatementLineDto(
     decimal Signed,
     string? Note);
 
+public sealed record PortalTokenSummaryDto(
+    int Id,
+    int StatementId,
+    string StatementNo,
+    int PartnerId,
+    string PartnerCode,
+    string PartnerName,
+    DateTime FromDate,
+    DateTime ToDate,
+    decimal ClosingBalance,
+    string Token,
+    string OtpCode,
+    string Status,
+    DateTime ExpiresAt,
+    DateTime? ViewedAt,
+    DateTime? ConfirmedAt,
+    string? ClientIp);
+
+public sealed record PortalRunningLineDto(
+    int Id,
+    DateTime EntryDate,
+    string DocNo,
+    string TypeText,
+    decimal Debit,
+    decimal Credit,
+    decimal Amount,
+    decimal Signed,
+    decimal RunningBalance,
+    DateTime? DueDate,
+    string? Note);
+
+public sealed record PortalWorkspaceDetailDto(
+    PortalViewDto Portal,
+    int PartnerId,
+    string? PartnerTaxCode,
+    string? PartnerEmail,
+    string? PartnerPhone,
+    string? PartnerAddress,
+    string? PartnerType,
+    decimal PartnerCreditLimit,
+    int PartnerPaymentTermsDays,
+    string? ClientIp,
+    string? OtpHint,
+    List<PortalRunningLineDto> RunningLines,
+    List<object> Disputes,
+    List<object> AuditLogs);
+
 public sealed record PortalViewDto(
     string OrgName,
     string? OrgTaxCode,
@@ -212,7 +259,9 @@ public interface IWave23ReconService
     Task<CreditCheckResult?> CheckPartnerCreditAsync(string partnerCode, decimal orderAmount);
 
     Task<(bool ok, string msg, PartnerPortalTokenDto? token)> IssuePortalTokenAsync(int statementId, string actor);
+    Task<List<PortalTokenSummaryDto>> ListPortalTokensAsync(string? q = null);
     Task<PortalViewDto?> GetPortalStatementAsync(string token);
+    Task<PortalWorkspaceDetailDto?> GetPortalWorkspaceDetailAsync(string token);
     Task<(bool ok, string msg, PortalViewDto? view)> RespondPortalStatementAsync(string token, string otp, bool confirm, string? disputeNote, string? clientIp);
 
     Task<DsoLeakageBiDto> GetDsoLeakageBiAsync();
@@ -905,6 +954,132 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
 
         return (true, $"Đã tạo link xác nhận không cần đăng nhập cho bảng {st.No} (OTP: {rawOtp}).",
             new PartnerPortalTokenDto(row.Id, st.Id, st.No, st.PartnerId, st.Partner?.Name ?? "", row.Token, row.OtpCode, $"/portal/{row.Token}", row.ExpiresAt, row.Status));
+    }
+
+    public async Task<List<PortalTokenSummaryDto>> ListPortalTokensAsync(string? q = null)
+    {
+        var tokens = await db.PartnerPortalTokens.AsNoTracking()
+            .OrderByDescending(t => t.Id)
+            .Take(100)
+            .ToListAsync();
+        var stmtIds = tokens.Select(t => t.StatementId).Distinct().ToList();
+        var stmts = await db.Statements.AsNoTracking()
+            .Include(s => s.Partner)
+            .Where(s => stmtIds.Contains(s.Id))
+            .ToDictionaryAsync(s => s.Id);
+
+        var rows = tokens.Select(t =>
+        {
+            stmts.TryGetValue(t.StatementId, out var st);
+            var effectiveStatus = t.Status == "Active" && t.ExpiresAt < DateTime.UtcNow ? "Expired" : t.Status;
+            return new PortalTokenSummaryDto(
+                t.Id,
+                t.StatementId,
+                st?.No ?? $"ST-{t.StatementId}",
+                t.PartnerId,
+                st?.Partner?.Code ?? "",
+                st?.Partner?.Name ?? "Đối tác",
+                st?.FromDate ?? DateTime.Today,
+                st?.ToDate ?? DateTime.Today,
+                st?.ClosingBalance ?? 0,
+                t.Token,
+                t.OtpCode,
+                effectiveStatus,
+                t.ExpiresAt,
+                t.ViewedAt,
+                t.ConfirmedAt,
+                t.ClientIp);
+        }).ToList();
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var s = q.Trim();
+            rows = rows.Where(r =>
+                r.Token.Contains(s, StringComparison.OrdinalIgnoreCase) ||
+                r.StatementNo.Contains(s, StringComparison.OrdinalIgnoreCase) ||
+                r.PartnerCode.Contains(s, StringComparison.OrdinalIgnoreCase) ||
+                r.PartnerName.Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+        return rows;
+    }
+
+    public async Task<PortalWorkspaceDetailDto?> GetPortalWorkspaceDetailAsync(string token)
+    {
+        var view = await GetPortalStatementAsync(token);
+        if (view == null) return null;
+
+        var pt = await db.PartnerPortalTokens.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.Token == token);
+        var st = await db.Statements.IgnoreQueryFilters().AsNoTracking().Include(s => s.Partner).FirstOrDefaultAsync(s => s.Id == view.StatementId);
+        var partner = st?.Partner;
+
+        var ledgerLines = await db.Ledger.IgnoreQueryFilters().AsNoTracking()
+            .Where(l => l.StatementId == view.StatementId)
+            .OrderBy(l => l.EntryDate).ThenBy(l => l.Id)
+            .ToListAsync();
+
+        var running = view.OpeningBalance;
+        var runningLines = new List<PortalRunningLineDto>(ledgerLines.Count);
+        foreach (var l in ledgerLines)
+        {
+            var debit = l.Signed >= 0 ? l.Amount : 0m;
+            var credit = l.Signed < 0 ? l.Amount : 0m;
+            running += l.Signed;
+            runningLines.Add(new PortalRunningLineDto(
+                l.Id, l.EntryDate, l.DocNo, Ui.Ledger(l.Type),
+                debit, credit, l.Amount, l.Signed, running, l.DueDate, l.Note));
+        }
+
+        var partnerId = partner?.Id ?? pt?.PartnerId ?? 0;
+        var disputesRaw = await db.DisputeTickets.IgnoreQueryFilters().AsNoTracking()
+            .Where(d => d.PartnerId == partnerId || d.RefDocNo == view.StatementNo)
+            .OrderByDescending(d => d.CreatedAt)
+            .Take(20)
+            .ToListAsync();
+        var disputes = disputesRaw.Select(d => (object)new
+        {
+            d.Id,
+            d.TicketNo,
+            d.Title,
+            d.RefDocNo,
+            d.DiscrepancyAmount,
+            status = (int)d.Status,
+            statusText = d.Status.ToString(),
+            d.ReasonCode,
+            d.AssignedTo,
+            d.CreatedAt
+        }).ToList();
+
+        var auditsRaw = await db.AuditLogs.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.RecordId == view.StatementNo || a.Details.Contains(view.StatementNo) || a.Details.Contains(token))
+            .OrderByDescending(a => a.CreatedAt)
+            .Take(30)
+            .ToListAsync();
+        var auditLogs = auditsRaw.Select(a => (object)new
+        {
+            a.Id,
+            a.EntityName,
+            a.RecordId,
+            a.Action,
+            a.Details,
+            a.Actor,
+            a.CreatedAt
+        }).ToList();
+
+        return new PortalWorkspaceDetailDto(
+            view,
+            partnerId,
+            partner?.TaxCode,
+            partner?.Email,
+            partner?.Phone,
+            partner?.Address,
+            partner?.PartnerType,
+            partner?.CreditLimit ?? 0m,
+            partner?.PaymentTermDays ?? 30,
+            pt?.ClientIp,
+            pt?.OtpCode,
+            runningLines,
+            disputes,
+            auditLogs);
     }
 
     public async Task<PortalViewDto?> GetPortalStatementAsync(string token)

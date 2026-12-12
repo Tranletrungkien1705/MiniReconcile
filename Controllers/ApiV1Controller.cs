@@ -647,11 +647,22 @@ public class ApiV1Controller : ControllerBase
         return ok ? Ok(new { ok, msg, data = tok }) : BadRequest(new { error = msg });
     }
 
+    [HttpGet("portal-tokens")]
+    public async Task<IActionResult> ListPortalTokens([FromQuery] string? q = null)
+        => Ok(new { items = await W23.ListPortalTokensAsync(q) });
+
     [HttpGet("portal/{token}")]
     public async Task<IActionResult> GetPortalStatement(string token)
     {
         var view = await W23.GetPortalStatementAsync(token);
         return view == null ? NotFound(new { error = "Liên kết Portal không tồn tại." }) : Ok(view);
+    }
+
+    [HttpGet("portal/{token}/detail")]
+    public async Task<IActionResult> GetPortalWorkspaceDetail(string token)
+    {
+        var detail = await W23.GetPortalWorkspaceDetailAsync(token);
+        return detail == null ? NotFound(new { error = "Liên kết Portal không tồn tại." }) : Ok(detail);
     }
 
     [HttpPost("portal/{token}/respond")]

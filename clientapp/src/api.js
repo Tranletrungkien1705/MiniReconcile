@@ -132,7 +132,9 @@ export const api = {
   reverseLedger: (id, b) => req(`/ledger/${id}/reverse`, { method: 'POST', body: b }),
   creditCheck: (partnerCode, orderAmount) => req(`/credit-check${qs({ partnerCode, orderAmount })}`),
   issuePortalToken: (statementId, actor = 'recon_ops') => req(`/statements/${statementId}/issue-portal-token`, { method: 'POST', body: { actor } }),
+  portalTokens: (q = '') => req(`/portal-tokens${qs({ q })}`),
   portalStatement: (token) => req(`/portal/${encodeURIComponent(token)}`),
+  portalWorkspaceDetail: (token) => req(`/portal/${encodeURIComponent(token)}/detail`),
   respondPortal: (token, b) => req(`/portal/${encodeURIComponent(token)}/respond`, { method: 'POST', body: b }),
 
   // Wave 2 & 3 Masters

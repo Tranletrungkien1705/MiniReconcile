@@ -11,7 +11,8 @@ import { ThreeWayPage, DisputesPage } from './pages/ThreeWayDisputes'
 import { PartnersPage, PartnerFormModal, StatementsPage, StatementForm } from './pages/PartnersStatements'
 import { StatementDetailPage, PartnerDetailPage, DisputeDetailPage } from './pages/ReconcileWorkspaces'
 import { ReconBiPage, ToleranceRulesPage, OrgsPage } from './pages/BiMasters'
-import { ImportBatchesPage, NettingBatchesPage, PortalConfirmPage, ChannelsLogisticsMasterPage, TermsReasonsPeriodsAuditPage } from './pages/Wave23EnterprisePages'
+import { ImportBatchesPage, NettingBatchesPage, ChannelsLogisticsMasterPage, TermsReasonsPeriodsAuditPage } from './pages/Wave23EnterprisePages'
+import { PortalConfirmFullPage } from './pages/PortalConfirmFullPage'
 
 const G1 = 'Dữ liệu đầu vào', G2 = 'Đối chiếu & xử lý chênh lệch', G3 = 'Cấn trừ & công nợ', G4 = 'Báo cáo & kiểm soát'
 const MODULES = [
@@ -488,8 +489,8 @@ export default function App() {
           <Route path="statements" element={<StatementsPage refreshKey={refreshKey} onOpenStatement={openStatementFull} onNewStatement={() => trigger('newStatement')} onChanged={bump} />} />
           <Route path="statements/:id" element={<StatementDetailPage onChanged={bump} />} />
           <Route path="ar/netting" element={<NettingBatchesPage refreshKey={refreshKey} />} />
-          <Route path="portal" element={<PortalConfirmPage />} />
-          <Route path="portal/:token" element={<PortalConfirmPage />} />
+          <Route path="portal" element={<PortalConfirmFullPage />} />
+          <Route path="portal/:token" element={<PortalConfirmFullPage />} />
           <Route path="reports" element={<ReconBiPage refreshKey={refreshKey} />} />
           <Route path="masters/channels" element={<ChannelsLogisticsMasterPage refreshKey={refreshKey} />} />
           <Route path="masters/rules" element={<ToleranceRulesPage />} />
