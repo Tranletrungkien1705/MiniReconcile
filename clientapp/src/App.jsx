@@ -438,7 +438,7 @@ export default function App() {
     const params = new URLSearchParams(window.location.search)
     if (params.get('sso_error')) {
       params.delete('sso_error')
-      const clean = `${window.location.pathname}${params.toString() ? `?${params}` : ''}`
+      const clean = `${window.location.pathname}${params.toString() ? `?${params}` : ''}${window.location.hash}`
       window.history.replaceState({}, '', clean)
     }
     fetchSession()
@@ -446,18 +446,43 @@ export default function App() {
 
   const isPublicRoute = loc.pathname.startsWith('/portal')
 
-  useEffect(() => {
-    if (isPublicRoute || loggingOutRef.current) return
-    if (session.checked && !session.authenticated && !ssoError) {
-      window.location.assign((session?.ssoLoginUrl || '/api/auth/sso/login') + '?returnTo=' + encodeURIComponent(window.location.pathname + window.location.search))
-    }
-  }, [isPublicRoute, session.checked, session.authenticated, session?.ssoLoginUrl, ssoError])
-
   const startSsoLogin = useCallback(() => {
-    const returnTo = `${window.location.pathname}${window.location.search}`
+    const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`
     const base = session?.ssoLoginUrl || '/api/auth/sso/login'
     window.location.assign(`${base}?returnTo=${encodeURIComponent(returnTo)}`)
   }, [session?.ssoLoginUrl])
+
+  const ssoRetrying = Boolean(
+    ssoError &&
+      (() => {
+        try {
+          return sessionStorage.getItem('vc_sso_retried') !== '1'
+        } catch {
+          return false
+        }
+      })()
+  )
+
+  useEffect(() => {
+    if (session.authenticated) {
+      try { sessionStorage.removeItem('vc_sso_retried') } catch {}
+      return
+    }
+    if (isPublicRoute || loggingOutRef.current || !session.checked) return
+    if (!ssoError) {
+      startSsoLogin()
+      return
+    }
+    try {
+      if (sessionStorage.getItem('vc_sso_retried') !== '1') {
+        const t = setTimeout(() => {
+          try { sessionStorage.setItem('vc_sso_retried', '1') } catch {}
+          startSsoLogin()
+        }, 1200)
+        return () => clearTimeout(t)
+      }
+    } catch {}
+  }, [isPublicRoute, session.checked, session.authenticated, ssoError, startSsoLogin])
 
   const handleLogout = useCallback(async () => {
     let ssoLogoutUrl = null
@@ -510,7 +535,7 @@ export default function App() {
   }
 
   if (!isPublicRoute) {
-    if (!session.checked || (!session.authenticated && !ssoError)) {
+    if (!session.checked || (!session.authenticated && (!ssoError || ssoRetrying))) {
       return (
         <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', fontFamily: 'inherit', padding: 24, textAlign: 'center' }}>
           <div style={{ fontSize: 15, fontWeight: 600 }}>Đang đồng bộ phiên đăng nhập tập trung MiniSSO...</div>
@@ -525,10 +550,7 @@ export default function App() {
             <p className="muted" style={{ margin: '0 0 16px' }}>
               Đăng nhập tập trung MiniSSO chưa hoàn tất ({ssoError}). Vui lòng thử lại.
             </p>
-            <button type="button" className="btn" style={{ width: '100%' }} onClick={startSsoLogin}>Đăng nhập tập trung qua MiniSSO</button>
-            <div style={{ marginTop: 12 }}>
-              <a href={session?.ssoRegisterUrl || 'https://minisso-pw2f.onrender.com/register'} target="_blank" rel="noreferrer">Đăng ký tài khoản mới</a>
-            </div>
+            <button type="button" className="btn" style={{ width: '100%' }} onClick={startSsoLogin}>Đăng nhập qua MiniSSO</button>
           </div>
         </div>
       )
