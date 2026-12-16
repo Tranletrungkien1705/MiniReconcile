@@ -160,7 +160,7 @@ export function PartnerFormModal({ initial, onClose, onSaved }) {
         <Field label="Dư nợ AR đầu kỳ (VND)"><input type="number" value={f.openingBalance} onChange={e => up('openingBalance', e.target.value)} /></Field>
         <Field label="Dư nợ AP đầu kỳ (VND)"><input type="number" value={f.openingApBalance || 0} onChange={e => up('openingApBalance', e.target.value)} /></Field>
         <Field label="Hạn mức tín dụng"><input type="number" value={f.creditLimit || 0} onChange={e => up('creditLimit', e.target.value)} /></Field>
-        <Field label="Trạng thái"><select value={f.status || 'Active'} onChange={e => up('status', e.target.value)}><option value="Active">Active</option><option value="CreditHold">CreditHold</option><option value="Inactive">Inactive</option></select></Field>
+        <Field label="Trạng thái"><select value={f.status || 'Active'} onChange={e => up('status', e.target.value)}><option value="Active">Đang hoạt động</option><option value="CreditHold">Tạm giữ tín dụng</option><option value="Inactive">Ngừng hoạt động</option></select></Field>
         <Field label="Số TK Ngân hàng"><input value={f.bankAccountNo || ''} onChange={e => up('bankAccountNo', e.target.value)} /></Field>
         <Field label="Ngân hàng"><input value={f.bankName || ''} onChange={e => up('bankName', e.target.value)} /></Field>
         <div style={{ gridColumn: '1 / -1' }}><Field label="Địa chỉ"><input value={f.address || ''} onChange={e => up('address', e.target.value)} /></Field></div>

@@ -200,7 +200,7 @@ export function ImportBatchDetailPage({ onChanged }) {
           <div className="kpi-sub"><span>Giá trị đã khớp: {fmtMoney(stats?.matchedAmount)}</span></div>
         </div>
         <div className="kpi">
-          <div className="kpi-top"><span className="kpi-label">Chưa khớp (Unmatched)</span><span className="badge info">Pending</span></div>
+          <div className="kpi-top"><span className="kpi-label">Chưa khớp (Unmatched)</span><span className="badge info">Chờ xử lý</span></div>
           <div className="kpi-val tnum">{stats?.unmatchedCount ?? 0} dòng</div>
           <div className="kpi-sub"><span>Giá trị chờ khớp: {fmtMoney(stats?.unmatchedAmount)}</span></div>
         </div>
