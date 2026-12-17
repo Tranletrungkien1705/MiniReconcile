@@ -182,6 +182,7 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
             <VinaLanguageSwitcher />
             {orgState.items?.length > 0 && (
               <select aria-label="Chuyển tổ chức" className="vc-org-select" value={orgState.currentOrgId || ''} onChange={e => handleOrgSwitch(e.target.value)}>
+                {orgState.items.length === 0 && <option value="">— Chưa có tổ chức —</option>}
                 {orgState.items.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
               </select>
             )}
@@ -381,7 +382,7 @@ export default function App() {
 
   useEffect(() => {
     if (session.authenticated) {
-      try { sessionStorage.removeItem('vc_sso_retried') } catch {}
+      try { sessionStorage.removeItem('vc_sso_retried') } catch (err) { console.warn('sessionStorage remove failed:', err) }
       return
     }
     if (isPublicRoute || loggingOutRef.current || !session.checked) return
@@ -392,12 +393,12 @@ export default function App() {
     try {
       if (sessionStorage.getItem('vc_sso_retried') !== '1') {
         const t = setTimeout(() => {
-          try { sessionStorage.setItem('vc_sso_retried', '1') } catch {}
+          try { sessionStorage.setItem('vc_sso_retried', '1') } catch (err) { console.warn('sessionStorage set failed:', err) }
           startSsoLogin()
         }, 1200)
         return () => clearTimeout(t)
       }
-    } catch {}
+    } catch (err) { console.warn('sessionStorage access failed:', err) }
   }, [isPublicRoute, session.checked, session.authenticated, ssoError, startSsoLogin])
 
   const handleLogout = useCallback(async () => {
@@ -406,7 +407,9 @@ export default function App() {
       const res = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
       const data = await res.json().catch(() => ({}))
       ssoLogoutUrl = data?.ssoLogoutUrl || null
-    } catch {}
+    } catch (err) {
+      console.warn('Logout request failed:', err)
+    }
     if (ssoLogoutUrl) loggingOutRef.current = true
     setSession(prev => ({ ...prev, authenticated: false, name: null, email: null, tenant: null, roles: [] }))
     if (ssoLogoutUrl) window.location.assign(ssoLogoutUrl)

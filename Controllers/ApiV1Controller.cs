@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Mvc;
 using MiniReconcile.Data;
@@ -7,6 +8,7 @@ using MiniReconcile.Services;
 namespace MiniReconcile.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/v1")]
 [Produces("application/json")]
 public class ApiV1Controller : ControllerBase

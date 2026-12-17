@@ -219,7 +219,7 @@ export function PartnerDrawer({ id, onClose, onChanged, onOpenCreateStatement })
   const updateMediaDoc = (k, v) => {
     setMediaDoc(prev => {
       const next = { ...prev, [k]: v }
-      try { localStorage.setItem(`mr_partner_media_${id}`, JSON.stringify(next)) } catch {}
+      try { localStorage.setItem(`mr_partner_media_${id}`, JSON.stringify(next)) } catch (err) { console.warn('localStorage save partner media failed:', err) }
       return next
     })
   }
@@ -608,6 +608,7 @@ export function StatementForm({ initialPartnerId, onClose, onSaved }) {
       <div style={{ marginBottom: 10 }}>
         <label>Đối tác đối soát *</label>
         <select value={f.partnerId} onChange={e => setF({ ...f, partnerId: e.target.value })}>
+          <option value="">— Chọn đối tác —</option>
           {partners.map(p => <option key={p.id} value={p.id}>{p.code} — {p.name} (Nợ: {fmtMoney(p.balance)})</option>)}
         </select>
       </div>

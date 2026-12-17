@@ -304,6 +304,7 @@ export function NettingBatchesPage({ refreshKey }) {
           <div className="form-grid">
             <Field label="Đối tác *">
               <select value={modal.partnerId} onChange={e => setModal({ ...modal, partnerId: e.target.value })}>
+                <option value="">— Chọn đối tác —</option>
                 {partners.map(p => <option key={p.id} value={p.id}>{p.code} — {p.name} ({p.direction})</option>)}
               </select>
             </Field>

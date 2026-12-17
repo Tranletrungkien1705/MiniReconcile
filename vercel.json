@@ -16,43 +16,43 @@
   "rewrites": [
     {
       "source": "/api/auth/:path*",
-      "destination": "https://minireconcile-tw1x.onrender.com/api/auth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minireconcile.vercel.app"
+      "destination": "https://minireconcile-v2.onrender.com/api/auth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minireconcile.vercel.app"
     },
     {
       "source": "/api/:path*",
-      "destination": "https://minireconcile-tw1x.onrender.com/api/:path*"
+      "destination": "https://minireconcile-v2.onrender.com/api/:path*"
     },
     {
       "source": "/sso-signin",
-      "destination": "https://minireconcile-tw1x.onrender.com/sso-signin?vcOrigin=https%3A%2F%2Fvinacore-minireconcile.vercel.app"
+      "destination": "https://minireconcile-v2.onrender.com/sso-signin?vcOrigin=https%3A%2F%2Fvinacore-minireconcile.vercel.app"
     },
     {
       "source": "/sso-handoff",
-      "destination": "https://minireconcile-tw1x.onrender.com/sso-handoff?vcOrigin=https%3A%2F%2Fvinacore-minireconcile.vercel.app"
+      "destination": "https://minireconcile-v2.onrender.com/sso-handoff?vcOrigin=https%3A%2F%2Fvinacore-minireconcile.vercel.app"
     },
     {
       "source": "/auth/:path*",
-      "destination": "https://minireconcile-tw1x.onrender.com/auth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minireconcile.vercel.app"
+      "destination": "https://minireconcile-v2.onrender.com/auth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minireconcile.vercel.app"
     },
     {
       "source": "/oauth/:path*",
-      "destination": "https://minireconcile-tw1x.onrender.com/oauth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minireconcile.vercel.app"
+      "destination": "https://minireconcile-v2.onrender.com/oauth/:path*?vcOrigin=https%3A%2F%2Fvinacore-minireconcile.vercel.app"
     },
     {
       "source": "/connect/:path*",
-      "destination": "https://minireconcile-tw1x.onrender.com/connect/:path*"
+      "destination": "https://minireconcile-v2.onrender.com/connect/:path*"
     },
     {
       "source": "/.well-known/:path*",
-      "destination": "https://minireconcile-tw1x.onrender.com/.well-known/:path*"
+      "destination": "https://minireconcile-v2.onrender.com/.well-known/:path*"
     },
     {
       "source": "/healthz",
-      "destination": "https://minireconcile-tw1x.onrender.com/healthz"
+      "destination": "https://minireconcile-v2.onrender.com/healthz"
     },
     {
       "source": "/hubs/:path*",
-      "destination": "https://minireconcile-tw1x.onrender.com/hubs/:path*"
+      "destination": "https://minireconcile-v2.onrender.com/hubs/:path*"
     },
     {
       "source": "/((?!assets/|api/|favicon\\.ico|robots\\.txt|manifest\\.webmanifest).*)",

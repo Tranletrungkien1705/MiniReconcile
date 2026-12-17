@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MiniReconcile.Services;
 
 namespace MiniReconcile.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/v1/export")]
 public class ExportController(IReconExportService exportSvc) : ControllerBase
 {

@@ -475,7 +475,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
             : JsonSerializer.Serialize(inputRows);
         var fileHash = Sha256Hex($"{src}|{ch}|{rawMaterial}");
 
-        var partners = await db.Partners.ToListAsync();
+        var partners = await db.Partners.AsNoTracking().ToListAsync();
         var partnerByCode = partners.ToDictionary(p => p.Code, StringComparer.OrdinalIgnoreCase);
         var mktConfig = await db.MarketplaceChannels.FirstOrDefaultAsync(m => m.ChannelCode == ch && m.IsActive);
         var carrierConfig = await db.ShippingCarriers.FirstOrDefaultAsync(c => c.CarrierCode == ch && c.IsActive);
@@ -1393,6 +1393,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
         if (st == null) return null;
         var org = await db.Orgs.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.Id == st.OrgId);
         var lines = await db.Ledger.IgnoreQueryFilters()
+            .AsNoTracking()
             .Where(l => l.StatementId == st.Id)
             .OrderBy(l => l.EntryDate).ThenBy(l => l.Id)
             .ToListAsync();

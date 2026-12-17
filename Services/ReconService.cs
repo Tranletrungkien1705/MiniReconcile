@@ -146,7 +146,7 @@ public class ReconService(AppDbContext db) : IReconService
             var pat = $"%{q.Trim()}%";
             query = query.Where(p => EF.Functions.Like(p.Name, pat) || EF.Functions.Like(p.Code, pat));
         }
-        return query.OrderBy(p => p.Code).ToListAsync();
+        return query.AsNoTracking().OrderBy(p => p.Code).ToListAsync();
     }
 
     public async Task<List<PartnerBalance>> PartnerBalancesAsync()
@@ -507,7 +507,7 @@ public class ReconService(AppDbContext db) : IReconService
                             .OrderBy(e => e.EntryDate).ThenBy(e => e.Id).ToListAsync();
         if (inPeriod.Count == 0) return (false, "Không có phát sinh chưa đối soát trong kỳ.", 0);
 
-        var before = await db.Ledger.Where(e => e.PartnerId == partnerId && e.EntryDate < from).ToListAsync();
+        var before = await db.Ledger.AsNoTracking().Where(e => e.PartnerId == partnerId && e.EntryDate < from).ToListAsync();
         var opening = p.OpeningBalance + before.Sum(e => e.Signed);
 
         var debit = inPeriod.Where(e => e.Type == LedgerType.Debit).Sum(e => e.Amount);
@@ -793,7 +793,7 @@ public class ReconService(AppDbContext db) : IReconService
 
     public async Task<ThreeWayRunResult> RunThreeWayMatchAsync(int? ruleId = null)
     {
-        var rules = await db.MatchingToleranceRules.Where(r => r.IsActive).OrderBy(r => r.Priority).ToListAsync();
+        var rules = await db.MatchingToleranceRules.AsNoTracking().Where(r => r.IsActive).OrderBy(r => r.Priority).ToListAsync();
         MatchingToleranceRule PickRule(string scope)
         {
             if (ruleId.HasValue)
