@@ -4,6 +4,29 @@ import { api, fmtDate, fmtMoney, PARTNER_TYPES, SSTATUS } from '../api'
 import { AgingBars, Badge, Drawer, Field, Flash, Icon, Modal, Pager } from '../components/Ui'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext'
 
+const MEDIA_SPLIT_RX = /(?:\r?\n|;\s*(?=https?:|data:|\/)|,\s*(?=https?:|data:|\/))/i
+
+function splitMediaUrls(raw) {
+  if (!raw) return []
+  return String(raw).split(MEDIA_SPLIT_RX).map(x => x.trim()).filter(Boolean)
+}
+
+function buildPartnerSvgDataUrl(code = 'DT', name = 'Đối tác') {
+  const safeCode = String(code || 'DT').replace(/[<>&"']/g, '').slice(0, 14)
+  const safeName = String(name || safeCode).replace(/[<>&"']/g, '').slice(0, 22)
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100"><defs><linearGradient id="pg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0f766e"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs><rect width="160" height="100" rx="12" fill="url(#pg)"/><text x="14" y="34" font-family="monospace" font-size="11" font-weight="700" fill="#a7f3d0">${safeCode}</text><text x="14" y="64" font-family="sans-serif" font-size="12" font-weight="700" fill="#ffffff">${safeName}</text></svg>`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+function readMediaFileDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result || ''))
+    r.onerror = () => reject(new Error('Không đọc được tệp.'))
+    r.readAsDataURL(file)
+  })
+}
+
 export function PartnersPage({ refreshKey, onOpenPartner, onChanged }) {
   const [data, setData] = useState({ items: [], page: 1, pageSize: 15, totalCount: 0, totalPages: 1 })
   const [q, setQ] = useState('')
@@ -90,8 +113,21 @@ export function PartnersPage({ refreshKey, onOpenPartner, onChanged }) {
                 <tr key={p.id} className="clickable" data-no-row-detail="true" onClick={() => onOpenPartner(p.id)}>
                   <td className="mono" style={{ fontWeight: 700, color: 'var(--brand)' }}>{p.code}</td>
                   <td>
-                    <div className="cell-ellipsis" style={{ fontWeight: 600 }}>{p.name}</div>
-                    <div className="muted">{p.email || '—'}</div>
+                    <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                      <img
+                        src={p.logoUrl || p.avatarUrl || buildPartnerSvgDataUrl(p.code, p.name)}
+                        alt={p.name}
+                        style={{ width: 42, height: 28, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border)', flexShrink: 0 }}
+                        onError={e => {
+                          const fb = buildPartnerSvgDataUrl(p.code, p.name)
+                          if (e.currentTarget.src !== fb) e.currentTarget.src = fb
+                        }}
+                      />
+                      <div>
+                        <div className="cell-ellipsis" style={{ fontWeight: 600 }}>{p.name}</div>
+                        <div className="muted">{p.email || '—'}</div>
+                      </div>
+                    </div>
                   </td>
                   <td><Badge text={`${p.partnerType} · ${p.direction}`} css="primary" /></td>
                   <td className="muted mono">{p.taxCode || '—'} · {p.phone || '—'}</td>
@@ -174,6 +210,19 @@ export function PartnerDrawer({ id, onClose, onChanged, onOpenCreateStatement })
   const [msg, setMsg] = useState(null)
   const [e, setE] = useState({ entryDate: new Date().toISOString().slice(0, 10), docNo: '', type: 0, direction: 0, amount: '', dueDate: '', note: '', channelCode: 'ERP' })
   const [editEntry, setEditEntry] = useState(null)
+  const [mediaDoc, setMediaDoc] = useState(() => {
+    try {
+      const saved = localStorage.getItem(`mr_partner_media_${id}`)
+      return saved ? JSON.parse(saved) : { imageUrl: '', videoUrl: '', pdfUrl: '' }
+    } catch { return { imageUrl: '', videoUrl: '', pdfUrl: '' } }
+  })
+  const updateMediaDoc = (k, v) => {
+    setMediaDoc(prev => {
+      const next = { ...prev, [k]: v }
+      try { localStorage.setItem(`mr_partner_media_${id}`, JSON.stringify(next)) } catch {}
+      return next
+    })
+  }
   const load = () => api.partner(id).then(r => setP(r.data))
   useEffect(() => { load() }, [id])
   const flash = (ok, text) => { setMsg({ ok, text }); setTimeout(() => setMsg(null), 3500) }
@@ -221,6 +270,33 @@ export function PartnerDrawer({ id, onClose, onChanged, onOpenCreateStatement })
       }
     >
       <Flash msg={msg} />
+      <div className="row" style={{ gap: 12, alignItems: 'center', marginBottom: 12, padding: 10, borderRadius: 10, border: '1px solid var(--border)', background: '#f8fafc' }}>
+        <img
+          src={splitMediaUrls(mediaDoc.imageUrl)[0] || buildPartnerSvgDataUrl(p.code, p.name)}
+          alt={p.name}
+          style={{ width: 84, height: 54, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)', flexShrink: 0 }}
+          onError={e => {
+            const fb = buildPartnerSvgDataUrl(p.code, p.name)
+            if (e.currentTarget.src !== fb) e.currentTarget.src = fb
+          }}
+        />
+        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
+          <Field label="Ảnh/Logo ĐT (URL / Tệp)">
+            <input value={mediaDoc.imageUrl || ''} onChange={ev => updateMediaDoc('imageUrl', ev.target.value)} placeholder="https://... hoặc data:image/..." />
+            <input type="file" accept="image/*" style={{ marginTop: 4 }} onChange={async ev => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) updateMediaDoc('imageUrl', await readMediaFileDataUrl(f)) }} />
+          </Field>
+          <Field label="Video đối soát (URL / Tệp)">
+            <input value={mediaDoc.videoUrl || ''} onChange={ev => updateMediaDoc('videoUrl', ev.target.value)} placeholder="URL MP4/WebM..." />
+            <input type="file" accept="video/mp4,video/webm,video/*" style={{ marginTop: 4 }} onChange={async ev => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) updateMediaDoc('videoUrl', await readMediaFileDataUrl(f)) }} />
+            {mediaDoc.videoUrl && <video controls preload="metadata" src={mediaDoc.videoUrl} style={{ width: '100%', maxHeight: 90, borderRadius: 6, marginTop: 4, background: '#0f172a' }} />}
+          </Field>
+          <Field label="Hồ sơ PDF / Biên bản (URL / Tệp)">
+            <input value={mediaDoc.pdfUrl || ''} onChange={ev => updateMediaDoc('pdfUrl', ev.target.value)} placeholder="URL PDF..." />
+            <input type="file" accept="application/pdf,.pdf" style={{ marginTop: 4 }} onChange={async ev => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) updateMediaDoc('pdfUrl', await readMediaFileDataUrl(f)) }} />
+            {mediaDoc.pdfUrl && <a href={mediaDoc.pdfUrl} target="_blank" rel="noreferrer" className="btn ghost xs" style={{ marginTop: 4 }}>Mở PDF ↗</a>}
+          </Field>
+        </div>
+      </div>
       <div className="dl">
         <div className="dl-item"><span className="k">Mã đối tác</span><span className="v mono">{p.code}</span></div>
         <div className="dl-item"><span className="k">Dư AR đầu kỳ</span><span className="v tnum">{fmtMoney(p.openingBalance)}</span></div>

@@ -57,7 +57,11 @@ export function Dashboard({ refreshKey, onOpenPartner, onNewStatement }) {
         countLabel: unmatched > 0 ? `(${unmatched} chưa khớp)` : 'khớp',
         pendingCount: unmatched > 0 ? unmatched : undefined,
         status: unmatched > 0 ? 'warn' : 'ok',
-        to: '/three-way'
+        to: '/three-way',
+        passLabel: 'Cấn trừ Netting',
+        passRoute: '/ar/netting',
+        failLabel: 'Xử lý Tiền treo',
+        failRoute: '/disputes'
       },
       {
         id: 'b4', stepNo: 4, phase: 'approve',
@@ -68,7 +72,11 @@ export function Dashboard({ refreshKey, onOpenPartner, onNewStatement }) {
         countLabel: openDisputes > 0 ? 'ticket mở' : 'sạch lệch',
         pendingCount: openDisputes,
         status: openDisputes > 0 ? 'danger' : 'ok',
-        to: '/disputes'
+        to: '/disputes',
+        passLabel: 'Bảng Đối soát',
+        passRoute: '/statements',
+        failLabel: 'Chỉnh Dung sai',
+        failRoute: '/masters/rules'
       },
       {
         id: 'b5', stepNo: 5, phase: 'process',
@@ -79,7 +87,11 @@ export function Dashboard({ refreshKey, onOpenPartner, onNewStatement }) {
         countLabel: 'phiếu chờ',
         pendingCount: pendingNetAndStmt > 0 ? pendingNetAndStmt : undefined,
         status: pendingNetAndStmt > 0 ? 'warn' : 'ok',
-        to: '/ar/netting'
+        to: '/ar/netting',
+        passLabel: 'Dự phòng TT48',
+        passRoute: '/aging',
+        failLabel: 'Portal Đối tác OTP',
+        failRoute: '/portal/PORTAL-GP-202601'
       },
       {
         id: 'b6', stepNo: 6, phase: 'finance',
@@ -115,7 +127,10 @@ export function Dashboard({ refreshKey, onOpenPartner, onNewStatement }) {
         subtitle="Từ chuẩn hóa đối tác & nạp sao kê → khớp lệnh 3 chiều → xử lý tiền treo → Netting OTP → dự phòng TT48 → thác nước quyết toán CFO."
         steps={workflowSteps}
         activeStepId={(s?.openDisputeCount || 0) > 0 ? 'b4' : 'b3'}
-        onSelectStep={(step) => step?.to && nav(step.to)}
+        onSelectStep={(step) => {
+          const target = step?.route || step?.to
+          if (target) nav(target)
+        }}
       />
 
       <div className="kpi-grid">
