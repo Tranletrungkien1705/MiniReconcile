@@ -646,7 +646,7 @@ export function PortalConfirmFullPage() {
         </div>
       )}
 
-      {/* TAB 4: Legal Partner Profile, Related Disputes & Portal Audit Trail */}
+      {/* TAB 4: Legal Partner Profile, Related Disputes & Portal Change Log */}
       {activeTab === 'audit' && view && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 14 }}>
           <div className="card" style={{ marginBottom: 0 }}>

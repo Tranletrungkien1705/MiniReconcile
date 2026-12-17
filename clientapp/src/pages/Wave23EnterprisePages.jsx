@@ -712,7 +712,7 @@ export function TermsReasonsPeriodsAuditPage({ refreshKey }) {
       <div className="card">
         <div className="card-header">
           <div>
-            <h1 className="card-title">Quản trị Kỳ Khóa sổ, Điều khoản TT, Mã Lý do Lệch &amp; Audit Trail</h1>
+            <h1 className="card-title">Quản trị Kỳ Khóa sổ, Điều khoản TT, Mã Lý do Lệch &amp; Nhật ký xử lý</h1>
             <div className="muted">Kiểm soát khóa sổ đối soát Open / SoftClosed / HardClosed, điều khoản tín dụng và truy vết bất biến</div>
           </div>
           <div className="row">
