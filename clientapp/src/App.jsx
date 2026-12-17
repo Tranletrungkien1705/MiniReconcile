@@ -441,7 +441,7 @@ export default function App() {
   }
 
   const reloadOrgs = () => api.orgs().then(r => setOrgState(r.data)).catch(() => {})
-  useEffect(() => { reloadOrgs() }, [])
+  useEffect(() => { if (session.authenticated) reloadOrgs() }, [session.authenticated])
 
   const notify = (text) => { showFlashMsg(true, text); setRefreshKey(k => k + 1) }
   const bump = () => setRefreshKey(k => k + 1)
