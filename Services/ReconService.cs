@@ -140,7 +140,7 @@ public class ReconService(AppDbContext db) : IReconService
 
     public Task<List<Partner>> PartnersAsync(string? q)
     {
-        var query = db.Partners.AsQueryable();
+        var query = db.Partners.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(q))
         {
             var pat = $"%{q.Trim()}%";
@@ -152,8 +152,8 @@ public class ReconService(AppDbContext db) : IReconService
     public async Task<List<PartnerBalance>> PartnerBalancesAsync()
     {
         var today = DateTime.Today;
-        var partners = await db.Partners.OrderBy(p => p.Code).ToListAsync();
-        var entries = await db.Ledger.ToListAsync();
+        var partners = await db.Partners.AsNoTracking().OrderBy(p => p.Code).ToListAsync();
+        var entries = await db.Ledger.AsNoTracking().ToListAsync();
         var result = new List<PartnerBalance>();
         foreach (var p in partners)
         {
@@ -235,14 +235,14 @@ public class ReconService(AppDbContext db) : IReconService
     {
         var p = await db.Partners.FirstOrDefaultAsync(x => x.Id == partnerId);
         if (p == null) return 0;
-        var q = db.Ledger.Where(e => e.PartnerId == partnerId);
+        var q = db.Ledger.AsNoTracking().Where(e => e.PartnerId == partnerId);
         if (asOf.HasValue) q = q.Where(e => e.EntryDate <= asOf.Value);
         var es = await q.ToListAsync();
         return p.OpeningBalance + es.Sum(e => e.Signed);
     }
 
     public Task<List<LedgerEntry>> LedgerAsync(int partnerId) =>
-        db.Ledger.Where(e => e.PartnerId == partnerId).OrderBy(e => e.EntryDate).ThenBy(e => e.Id).ToListAsync();
+        db.Ledger.AsNoTracking().Where(e => e.PartnerId == partnerId).OrderBy(e => e.EntryDate).ThenBy(e => e.Id).ToListAsync();
 
     public async Task<(bool ok, string msg)> AddEntryAsync(LedgerEntry e)
     {
@@ -285,14 +285,14 @@ public class ReconService(AppDbContext db) : IReconService
     {
         var p = await db.Partners.FirstOrDefaultAsync(x => x.Id == partnerId);
         if (p == null) return new Aging(0, 0, 0, 0, 0);
-        var es = await db.Ledger.Where(e => e.PartnerId == partnerId).ToListAsync();
+        var es = await db.Ledger.AsNoTracking().Where(e => e.PartnerId == partnerId).ToListAsync();
         return ComputeAging(p, es, asOf);
     }
 
     public async Task<Aging> AgingAllAsync(DateTime asOf)
     {
-        var partners = await db.Partners.ToListAsync();
-        var entries = await db.Ledger.ToListAsync();
+        var partners = await db.Partners.AsNoTracking().ToListAsync();
+        var entries = await db.Ledger.AsNoTracking().ToListAsync();
         decimal c = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0;
         foreach (var p in partners)
         {
@@ -402,8 +402,8 @@ public class ReconService(AppDbContext db) : IReconService
     public async Task<AgingReportDto> GetAgingReportAsync(DateTime? asOf = null)
     {
         var date = (asOf ?? DateTime.Today).Date;
-        var partners = await db.Partners.OrderBy(p => p.Code).ToListAsync();
-        var entries = await db.Ledger.ToListAsync();
+        var partners = await db.Partners.AsNoTracking().OrderBy(p => p.Code).ToListAsync();
+        var entries = await db.Ledger.AsNoTracking().ToListAsync();
 
         var arRows = new List<AgingPartnerRowDto>();
         var apRows = new List<AgingPartnerRowDto>();
@@ -474,7 +474,7 @@ public class ReconService(AppDbContext db) : IReconService
         var p = await db.Partners.FirstOrDefaultAsync(x => x.Id == partnerId);
         if (p == null) return null;
         var date = (asOf ?? DateTime.Today).Date;
-        var pe = await db.Ledger.Where(e => e.PartnerId == partnerId).ToListAsync();
+        var pe = await db.Ledger.AsNoTracking().Where(e => e.PartnerId == partnerId).ToListAsync();
         var (arSum, arItems, _, _) = ComputeDirectionalAging(p.OpeningBalance, null, pe.Where(e => e.Direction != LedgerDirection.AP).ToList(), date, true);
         var (apSum, apItems, _, _) = ComputeDirectionalAging(p.OpeningApBalance, p.OpeningApDueDate, pe.Where(e => e.Direction == LedgerDirection.AP).ToList(), date, false);
         return new PartnerAgingDetailDto(
@@ -485,7 +485,7 @@ public class ReconService(AppDbContext db) : IReconService
 
     public Task<List<Statement>> StatementsAsync(StatementStatus? status)
     {
-        var q = db.Statements.Include(s => s.Partner).AsQueryable();
+        var q = db.Statements.AsNoTracking().Include(s => s.Partner).AsQueryable();
         if (status.HasValue) q = q.Where(s => s.Status == status.Value);
         return q.OrderByDescending(s => s.Id).ToListAsync();
     }
@@ -494,7 +494,7 @@ public class ReconService(AppDbContext db) : IReconService
         db.Statements.Include(s => s.Partner).FirstOrDefaultAsync(s => s.Id == id);
 
     public Task<List<LedgerEntry>> StatementLinesAsync(int statementId) =>
-        db.Ledger.Where(e => e.StatementId == statementId).OrderBy(e => e.EntryDate).ThenBy(e => e.Id).ToListAsync();
+        db.Ledger.AsNoTracking().Where(e => e.StatementId == statementId).OrderBy(e => e.EntryDate).ThenBy(e => e.Id).ToListAsync();
 
     public async Task<(bool ok, string msg, int id)> CreateStatementAsync(int partnerId, DateTime from, DateTime to)
     {
@@ -568,7 +568,7 @@ public class ReconService(AppDbContext db) : IReconService
     {
         var balances = await PartnerBalancesAsync();
         var aging = await AgingAllAsync(DateTime.Today);
-        var pending = await db.Statements.CountAsync(s => s.Status == StatementStatus.Sent || s.Status == StatementStatus.Disputed);
+        var pending = await db.Statements.AsNoTracking().CountAsync(s => s.Status == StatementStatus.Sent || s.Status == StatementStatus.Disputed);
         return new ReconDash(
             balances.Sum(b => b.Balance),
             balances.Count,
@@ -581,7 +581,7 @@ public class ReconService(AppDbContext db) : IReconService
     // ── 3-Way Matching & Rules CRUD ─────────────────────────────────────────
     public async Task<List<BankStatementLine>> BankLinesAsync(ThreeWayMatchStatus? status = null, string? q = null)
     {
-        var query = db.BankStatementLines.Include(b => b.Partner).AsQueryable();
+        var query = db.BankStatementLines.AsNoTracking().Include(b => b.Partner).AsQueryable();
         if (status.HasValue) query = query.Where(b => b.MatchStatus == status.Value);
         var list = await query.OrderByDescending(b => b.TransactionDate).ThenByDescending(b => b.Id).ToListAsync();
         if (string.IsNullOrWhiteSpace(q)) return list;
@@ -637,7 +637,7 @@ public class ReconService(AppDbContext db) : IReconService
 
     public async Task<List<PlatformCodLine>> PlatformLinesAsync(ThreeWayMatchStatus? status = null, string? platform = null, string? q = null)
     {
-        var query = db.PlatformCodLines.Include(p => p.Partner).AsQueryable();
+        var query = db.PlatformCodLines.AsNoTracking().Include(p => p.Partner).AsQueryable();
         if (status.HasValue) query = query.Where(p => p.MatchStatus == status.Value);
         if (!string.IsNullOrWhiteSpace(platform)) query = query.Where(p => p.PlatformCode == platform);
         var list = await query.OrderByDescending(p => p.SettlementDate).ThenByDescending(p => p.Id).ToListAsync();
@@ -692,7 +692,7 @@ public class ReconService(AppDbContext db) : IReconService
     }
 
     public Task<List<MatchingToleranceRule>> ToleranceRulesAsync() =>
-        db.MatchingToleranceRules.OrderBy(r => r.Priority).ThenBy(r => r.Id).ToListAsync();
+        db.MatchingToleranceRules.AsNoTracking().OrderBy(r => r.Priority).ThenBy(r => r.Id).ToListAsync();
 
     public async Task<(bool ok, string msg, int id)> CreateToleranceRuleAsync(MatchingToleranceRule rule)
     {
@@ -736,9 +736,9 @@ public class ReconService(AppDbContext db) : IReconService
 
     public async Task<object> GetThreeWayWorkbenchAsync()
     {
-        var bank = await db.BankStatementLines.Include(b => b.Partner).OrderByDescending(b => b.TransactionDate).ThenByDescending(b => b.Id).ToListAsync();
-        var plat = await db.PlatformCodLines.Include(p => p.Partner).OrderByDescending(p => p.SettlementDate).ThenByDescending(p => p.Id).ToListAsync();
-        var ledger = await db.Ledger.Include(l => l.Partner).OrderByDescending(l => l.EntryDate).ThenByDescending(l => l.Id).ToListAsync();
+        var bank = await db.BankStatementLines.AsNoTracking().Include(b => b.Partner).OrderByDescending(b => b.TransactionDate).ThenByDescending(b => b.Id).ToListAsync();
+        var plat = await db.PlatformCodLines.AsNoTracking().Include(p => p.Partner).OrderByDescending(p => p.SettlementDate).ThenByDescending(p => p.Id).ToListAsync();
+        var ledger = await db.Ledger.AsNoTracking().Include(l => l.Partner).OrderByDescending(l => l.EntryDate).ThenByDescending(l => l.Id).ToListAsync();
         var rules = await ToleranceRulesAsync();
 
         var totalSources = bank.Count + plat.Count;
@@ -818,7 +818,7 @@ public class ReconService(AppDbContext db) : IReconService
         int exact = 0, tol = 0, disputed = 0, ticketsCreated = 0;
         decimal matchedValue = 0m, totalVariance = 0m;
         var groups = new List<string>();
-        int seq = await db.BankStatementLines.CountAsync(b => b.MatchedGroupCode != null) + 1;
+        int seq = await db.BankStatementLines.AsNoTracking().CountAsync(b => b.MatchedGroupCode != null) + 1;
 
         bool WithinTolerance(decimal variance, decimal baseAmt, MatchingToleranceRule rule)
         {
@@ -836,7 +836,7 @@ public class ReconService(AppDbContext db) : IReconService
         async Task CreateTicketForMismatchAsync(string channel, string refDoc, int? partnerId, string? partnerCode, string? partnerName, decimal variance, string reasonCode, string title, int? bankId, int? platId, int? ledgerId, string desc)
         {
             if (!existingOpenRefs.Add(refDoc)) return;
-            var count = await db.DisputeTickets.CountAsync() + 1 + ticketsCreated;
+            var count = await db.DisputeTickets.AsNoTracking().CountAsync() + 1 + ticketsCreated;
             var tNo = $"DSP-{DateTime.Today:yyyyMM}-{count:D4}";
             while (db.DisputeTickets.Local.Any(d => d.TicketNo == tNo) || await db.DisputeTickets.AnyAsync(d => d.TicketNo == tNo))
             {
@@ -1025,9 +1025,9 @@ public class ReconService(AppDbContext db) : IReconService
 
         await db.SaveChangesAsync();
 
-        var remBank = await db.BankStatementLines.CountAsync(b => b.MatchStatus == ThreeWayMatchStatus.Unmatched);
-        var remPlat = await db.PlatformCodLines.CountAsync(p => p.MatchStatus == ThreeWayMatchStatus.Unmatched);
-        var remLedg = await db.Ledger.CountAsync(l => l.MatchStatus == ThreeWayMatchStatus.Unmatched);
+        var remBank = await db.BankStatementLines.AsNoTracking().CountAsync(b => b.MatchStatus == ThreeWayMatchStatus.Unmatched);
+        var remPlat = await db.PlatformCodLines.AsNoTracking().CountAsync(p => p.MatchStatus == ThreeWayMatchStatus.Unmatched);
+        var remLedg = await db.Ledger.AsNoTracking().CountAsync(l => l.MatchStatus == ThreeWayMatchStatus.Unmatched);
 
         return new ThreeWayRunResult(exact, tol, disputed, ticketsCreated, matchedValue, totalVariance, remBank, remPlat, remLedg, groups);
     }
@@ -1093,7 +1093,7 @@ public class ReconService(AppDbContext db) : IReconService
     // ── Dispute Ticket Workflow ─────────────────────────────────────────────
     public async Task<List<DisputeTicket>> DisputesAsync(DisputeStatus? status = null, string? q = null)
     {
-        var query = db.DisputeTickets.Include(d => d.Partner).AsQueryable();
+        var query = db.DisputeTickets.AsNoTracking().Include(d => d.Partner).AsQueryable();
         if (status.HasValue) query = query.Where(d => d.Status == status.Value);
         var list = await query.OrderByDescending(d => d.UpdatedAt).ThenByDescending(d => d.Id).ToListAsync();
         if (string.IsNullOrWhiteSpace(q)) return list;
@@ -1114,7 +1114,7 @@ public class ReconService(AppDbContext db) : IReconService
         if (string.IsNullOrWhiteSpace(ticket.Title)) return (false, "Cần tiêu đề phiếu tranh chấp.", null);
         if (ticket.DiscrepancyAmount < 0) return (false, "Giá trị chênh lệch không hợp lệ.", null);
 
-        var cnt = await db.DisputeTickets.CountAsync() + 1;
+        var cnt = await db.DisputeTickets.AsNoTracking().CountAsync() + 1;
         ticket.TicketNo = string.IsNullOrWhiteSpace(ticket.TicketNo)
             ? $"DSP-{DateTime.Today:yyyyMM}-{cnt:D4}"
             : ticket.TicketNo.Trim().ToUpperInvariant();
@@ -1255,7 +1255,7 @@ public class ReconService(AppDbContext db) : IReconService
     }
 
     // ── Orgs CRUD ───────────────────────────────────────────────────────────
-    public Task<List<Org>> OrgsAsync() => db.Orgs.OrderBy(o => o.CreatedAt).ToListAsync();
+    public Task<List<Org>> OrgsAsync() => db.Orgs.AsNoTracking().OrderBy(o => o.CreatedAt).ToListAsync();
 
     public async Task<(bool ok, string msg, Org? org)> CreateOrgAsync(Org o)
     {
@@ -1321,11 +1321,11 @@ public class ReconService(AppDbContext db) : IReconService
     public async Task<object> GetReconBiAsync()
     {
         var aging = await GetAgingReportAsync(DateTime.Today);
-        var bank = await db.BankStatementLines.ToListAsync();
-        var plat = await db.PlatformCodLines.ToListAsync();
-        var ledger = await db.Ledger.ToListAsync();
-        var disputes = await db.DisputeTickets.ToListAsync();
-        var stmts = await db.Statements.ToListAsync();
+        var bank = await db.BankStatementLines.AsNoTracking().ToListAsync();
+        var plat = await db.PlatformCodLines.AsNoTracking().ToListAsync();
+        var ledger = await db.Ledger.AsNoTracking().ToListAsync();
+        var disputes = await db.DisputeTickets.AsNoTracking().ToListAsync();
+        var stmts = await db.Statements.AsNoTracking().ToListAsync();
 
         bool IsMatched(ThreeWayMatchStatus s) =>
             s is ThreeWayMatchStatus.AutoMatched or ThreeWayMatchStatus.MatchedWithTolerance or ThreeWayMatchStatus.ManualMatched;
@@ -1448,14 +1448,14 @@ public class ReconService(AppDbContext db) : IReconService
 
     public async Task<object> GetWorkflowSummaryAsync()
     {
-        var partnersCount = await db.Partners.CountAsync();
-        var bankAccountsCount = await db.BankAccounts.CountAsync();
-        var channelsCount = await db.MarketplaceChannels.CountAsync() + await db.ShippingCarriers.CountAsync();
-        var importBatchesCount = await db.ImportBatches.CountAsync();
+        var partnersCount = await db.Partners.AsNoTracking().CountAsync();
+        var bankAccountsCount = await db.BankAccounts.AsNoTracking().CountAsync();
+        var channelsCount = await db.MarketplaceChannels.AsNoTracking().CountAsync() + await db.ShippingCarriers.AsNoTracking().CountAsync();
+        var importBatchesCount = await db.ImportBatches.AsNoTracking().CountAsync();
 
-        var bank = await db.BankStatementLines.ToListAsync();
-        var plat = await db.PlatformCodLines.ToListAsync();
-        var ledger = await db.Ledger.ToListAsync();
+        var bank = await db.BankStatementLines.AsNoTracking().ToListAsync();
+        var plat = await db.PlatformCodLines.AsNoTracking().ToListAsync();
+        var ledger = await db.Ledger.AsNoTracking().ToListAsync();
 
         static bool IsMatched(ThreeWayMatchStatus s) =>
             s is ThreeWayMatchStatus.AutoMatched or ThreeWayMatchStatus.MatchedWithTolerance or ThreeWayMatchStatus.ManualMatched;
@@ -1469,12 +1469,12 @@ public class ReconService(AppDbContext db) : IReconService
                               + ledger.Count(l => l.MatchStatus == ThreeWayMatchStatus.Unmatched);
         double matchRatePct = totalThreeWay > 0 ? Math.Round(matchedThreeWay * 100.0 / totalThreeWay, 1) : 100.0;
 
-        var openDisputes = await db.DisputeTickets
+        var openDisputes = await db.DisputeTickets.AsNoTracking()
             .Where(d => d.Status != DisputeStatus.Resolved && d.Status != DisputeStatus.WriteOff)
             .ToListAsync();
 
-        var pendingStatements = await db.Statements.CountAsync(s => s.Status == StatementStatus.Draft || s.Status == StatementStatus.Sent || s.Status == StatementStatus.Disputed);
-        var pendingNetting = await db.NettingBatches.CountAsync(n => n.Status != "Approved" && n.Status != "Executed");
+        var pendingStatements = await db.Statements.AsNoTracking().CountAsync(s => s.Status == StatementStatus.Draft || s.Status == StatementStatus.Sent || s.Status == StatementStatus.Disputed);
+        var pendingNetting = await db.NettingBatches.AsNoTracking().CountAsync(n => n.Status != "Approved" && n.Status != "Executed");
         var aging = await GetAgingReportAsync(DateTime.Today);
         var overduePartners = aging.ArRows.Count(r => r.OverdueTotal > 0);
 

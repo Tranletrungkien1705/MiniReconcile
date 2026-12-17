@@ -217,7 +217,7 @@ app.MapGet("/api/partner-balance", async (string code, IReconService svc, AppDbC
     if (p == null) return Results.NotFound(new { code, found = false });
     var bal = await svc.BalanceOfAsync(p.Id);
     var aging = await svc.AgingForAsync(p.Id, DateTime.Today);
-    var entries = await db.Ledger.IgnoreQueryFilters().Where(e => e.PartnerId == p.Id)
+    var entries = await db.Ledger.AsNoTracking().IgnoreQueryFilters().Where(e => e.PartnerId == p.Id)
         .OrderByDescending(e => e.EntryDate).Take(10).ToListAsync();
     return Results.Ok(new
     {

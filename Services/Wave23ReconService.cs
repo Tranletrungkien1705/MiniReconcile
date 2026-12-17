@@ -698,7 +698,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
 
     public async Task<PagedResult<ImportBatch>> GetImportBatchesAsync(string? sourceType, string? q, int page, int pageSize)
     {
-        var all = await db.ImportBatches.OrderByDescending(b => b.ImportedAt).ToListAsync();
+        var all = await db.ImportBatches.AsNoTracking().OrderByDescending(b => b.ImportedAt).ToListAsync();
         if (!string.IsNullOrWhiteSpace(sourceType))
             all = all.Where(b => string.Equals(b.SourceType, sourceType.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
         if (!string.IsNullOrWhiteSpace(q))
@@ -728,7 +728,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
 
         if (isBankLike)
         {
-            var lines = await db.BankStatementLines
+            var lines = await db.BankStatementLines.AsNoTracking()
                 .Include(b => b.Partner)
                 .Where(b => b.ImportBatchId == batch.Id)
                 .OrderByDescending(b => b.TransactionDate)
@@ -738,7 +738,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
             if (lines.Count == 0 && batch.ImportedRows > 0)
             {
                 linkedByFallback = true;
-                lines = await db.BankStatementLines
+                lines = await db.BankStatementLines.AsNoTracking()
                     .Include(b => b.Partner)
                     .Where(b => b.BankCode == ch)
                     .OrderByDescending(b => b.TransactionDate)
@@ -758,7 +758,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
         }
         else
         {
-            var lines = await db.PlatformCodLines
+            var lines = await db.PlatformCodLines.AsNoTracking()
                 .Include(p => p.Partner)
                 .Where(p => p.ImportBatchId == batch.Id)
                 .OrderByDescending(p => p.SettlementDate)
@@ -768,7 +768,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
             if (lines.Count == 0 && batch.ImportedRows > 0)
             {
                 linkedByFallback = true;
-                var byChannel = await db.PlatformCodLines
+                var byChannel = await db.PlatformCodLines.AsNoTracking()
                     .Include(p => p.Partner)
                     .Where(p => p.SourceType == src && p.PlatformCode == ch)
                     .OrderByDescending(p => p.SettlementDate)
@@ -776,7 +776,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
                     .ToListAsync();
                 lines = byChannel.Count > 0
                     ? byChannel
-                    : await db.PlatformCodLines
+                    : await db.PlatformCodLines.AsNoTracking()
                         .Include(p => p.Partner)
                         .Where(p => p.SourceType == src)
                         .OrderByDescending(p => p.SettlementDate)
@@ -867,7 +867,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
             statusCss = "success";
         }
 
-        var audits = await db.AuditLogs
+        var audits = await db.AuditLogs.AsNoTracking()
             .Where(a => a.RecordId == batch.BatchNo || (a.EntityName == "ImportBatch" && a.Details.Contains(batch.BatchNo)))
             .OrderByDescending(a => a.CreatedAt)
             .Take(50)
@@ -885,9 +885,9 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
         var rule = await db.MatchingToleranceRules.FirstOrDefaultAsync(r => r.Id == ruleId)
             ?? throw new InvalidOperationException("Không tìm thấy quy tắc dung sai.");
 
-        var banks = await db.BankStatementLines.Where(b => b.MatchStatus == ThreeWayMatchStatus.Unmatched).ToListAsync();
-        var plats = await db.PlatformCodLines.Where(p => p.MatchStatus == ThreeWayMatchStatus.Unmatched).ToListAsync();
-        var ledgers = await db.Ledger.Where(l => l.MatchStatus == ThreeWayMatchStatus.Unmatched).ToListAsync();
+        var banks = await db.BankStatementLines.AsNoTracking().Where(b => b.MatchStatus == ThreeWayMatchStatus.Unmatched).ToListAsync();
+        var plats = await db.PlatformCodLines.AsNoTracking().Where(p => p.MatchStatus == ThreeWayMatchStatus.Unmatched).ToListAsync();
+        var ledgers = await db.Ledger.AsNoTracking().Where(l => l.MatchStatus == ThreeWayMatchStatus.Unmatched).ToListAsync();
 
         var candidates = new List<DryRunCandidate>();
         int exact = 0, tol = 0, multi = 0, disc = 0;
@@ -1494,13 +1494,13 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
     public async Task<DsoLeakageBiDto> GetDsoLeakageBiAsync()
     {
         var aging = await baseSvc.GetAgingReportAsync(DateTime.Today);
-        var bank = await db.BankStatementLines.ToListAsync();
-        var plat = await db.PlatformCodLines.ToListAsync();
-        var ledger = await db.Ledger.ToListAsync();
-        var disputes = await db.DisputeTickets.ToListAsync();
-        var bankAccounts = await db.BankAccounts.ToListAsync();
-        var mktConfigs = await db.MarketplaceChannels.ToListAsync();
-        var carriers = await db.ShippingCarriers.ToListAsync();
+        var bank = await db.BankStatementLines.AsNoTracking().ToListAsync();
+        var plat = await db.PlatformCodLines.AsNoTracking().ToListAsync();
+        var ledger = await db.Ledger.AsNoTracking().ToListAsync();
+        var disputes = await db.DisputeTickets.AsNoTracking().ToListAsync();
+        var bankAccounts = await db.BankAccounts.AsNoTracking().ToListAsync();
+        var mktConfigs = await db.MarketplaceChannels.AsNoTracking().ToListAsync();
+        var carriers = await db.ShippingCarriers.AsNoTracking().ToListAsync();
         var partners = await db.Partners.ToDictionaryAsync(p => p.Id);
 
         bool IsM(ThreeWayMatchStatus s) =>
@@ -1636,7 +1636,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
     // ── 6. Master CRUD, Fiscal Periods, Netting & Audit Logs ────────────────
     public async Task<PagedResult<BankAccount>> GetBankAccountsAsync(string? q, int page, int pageSize)
     {
-        var list = await db.BankAccounts.OrderBy(b => b.Code).ToListAsync();
+        var list = await db.BankAccounts.AsNoTracking().OrderBy(b => b.Code).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
         {
             var s = q.Trim();
@@ -1677,7 +1677,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
 
     public async Task<PagedResult<MarketplaceChannel>> GetMarketplaceChannelsAsync(string? q, int page, int pageSize)
     {
-        var list = await db.MarketplaceChannels.OrderBy(m => m.ShopCode).ToListAsync();
+        var list = await db.MarketplaceChannels.AsNoTracking().OrderBy(m => m.ShopCode).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
         {
             var s = q.Trim();
@@ -1717,7 +1717,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
 
     public async Task<PagedResult<ShippingCarrier>> GetShippingCarriersAsync(string? q, int page, int pageSize)
     {
-        var list = await db.ShippingCarriers.OrderBy(c => c.CarrierCode).ToListAsync();
+        var list = await db.ShippingCarriers.AsNoTracking().OrderBy(c => c.CarrierCode).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
         {
             var s = q.Trim();
@@ -1756,7 +1756,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
 
     public async Task<PagedResult<PaymentTerm>> GetPaymentTermsAsync(string? q, int page, int pageSize)
     {
-        var list = await db.PaymentTerms.OrderBy(p => p.NetDays).ToListAsync();
+        var list = await db.PaymentTerms.AsNoTracking().OrderBy(p => p.NetDays).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
         {
             var s = q.Trim();
@@ -1795,7 +1795,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
 
     public async Task<PagedResult<VarianceReasonCode>> GetVarianceReasonsAsync(string? q, int page, int pageSize)
     {
-        var list = await db.VarianceReasonCodes.OrderBy(v => v.Code).ToListAsync();
+        var list = await db.VarianceReasonCodes.AsNoTracking().OrderBy(v => v.Code).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
         {
             var s = q.Trim();
@@ -1834,7 +1834,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
 
     public async Task<PagedResult<FiscalPeriod>> GetFiscalPeriodsAsync(string? q, int page, int pageSize)
     {
-        var list = await db.FiscalPeriods.OrderByDescending(f => f.PeriodCode).ToListAsync();
+        var list = await db.FiscalPeriods.AsNoTracking().OrderByDescending(f => f.PeriodCode).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
         {
             var s = q.Trim();
@@ -1883,7 +1883,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
 
     public async Task<PagedResult<NettingBatch>> GetNettingBatchesAsync(string? q, int page, int pageSize)
     {
-        var list = await db.NettingBatches.OrderByDescending(n => n.Id).ToListAsync();
+        var list = await db.NettingBatches.AsNoTracking().OrderByDescending(n => n.Id).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
         {
             var s = q.Trim();
@@ -1975,7 +1975,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
             };
         }
 
-        var audits = await db.AuditLogs
+        var audits = await db.AuditLogs.AsNoTracking()
             .Where(a => a.RecordId == batch.BatchNo || (a.EntityName == "NettingBatch" && a.Details.Contains(batch.BatchNo)))
             .OrderByDescending(a => a.CreatedAt)
             .Take(50)
@@ -2048,7 +2048,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
 
     public async Task<PagedResult<AuditLog>> GetAuditLogsAsync(string? q, int page, int pageSize)
     {
-        var list = await db.AuditLogs.OrderByDescending(a => a.CreatedAt).ToListAsync();
+        var list = await db.AuditLogs.AsNoTracking().OrderByDescending(a => a.CreatedAt).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
         {
             var s = q.Trim();

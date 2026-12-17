@@ -100,9 +100,10 @@ public sealed class LowMemPdfWriter : IDisposable
             {
                 GlobalFontSettings.FontResolver = new SystemTrueTypeFontResolver();
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
                 // Keep existing locked font resolver.
+                Console.Error.WriteLine($"[MiniReconcile] LowMemPdfWriter.EnsureFontResolver: {ex.Message}");
             }
             _fontResolverInitialized = true;
         }
