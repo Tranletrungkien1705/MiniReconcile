@@ -208,23 +208,13 @@ export function PortalConfirmFullPage() {
   const portalExport = useMemo(() => ({
     title: view?.statementNo ? `Cổng OTP Đối tác · ${view.statementNo}` : 'Cổng Xác nhận Công nợ Đối tác (Zero-Login OTP)',
     fileNameBase: view?.statementNo ? `MiniReconcile-Portal-${view.statementNo}` : 'MiniReconcile-Portal-OTP',
-    onExportExcel: () => api.exportTableExcel({
-      title: view?.statementNo ? `Đối soát Công nợ ${view.statementNo}` : 'Cổng Xác nhận Công nợ Đối tác',
-      fileName: `${view?.statementNo || 'MiniReconcile-Portal'}.xlsx`,
-      headers: ['Ngày CT', 'Số chứng từ', 'Nghiệp vụ', 'Phát sinh Nợ (VND)', 'Phát sinh Có (VND)', 'Số dư lũy kế (VND)', 'Hạn TT', 'Diễn giải'],
-      rows: runningLines.map(l => [
-        fmtDate(l.entryDate), l.docNo, l.typeText, l.debit || 0, l.credit || 0, l.runningBalance || 0, fmtDate(l.dueDate), l.note || ''
-      ])
-    }),
-    onExportPdf: () => view?.statementId
-      ? api.exportConfirmationLetterPdf({ statementId: view.statementId })
-      : api.exportTablePdf({
-          title: 'CỔNG XÁC NHẬN CÔNG NỢ ĐỐI TÁC',
-          fileName: 'MiniReconcile-Portal.pdf',
-          headers: ['Ngày CT', 'Số chứng từ', 'Nghiệp vụ', 'Số tiền', 'Số dư lũy kế', 'Diễn giải'],
-          rows: []
-        })
-  }), [view, runningLines])
+    onExportExcel: () => view?.token
+      ? api.exportPortalStatementExcel(view.token, view.statementNo)
+      : Promise.reject(new Error('Vui lòng mở một hồ sơ Portal hợp lệ trước khi xuất Excel.')),
+    onExportPdf: () => view?.token
+      ? api.exportPortalConfirmationLetterPdf(view.token, view.statementNo)
+      : Promise.reject(new Error('Vui lòng mở một hồ sơ Portal hợp lệ trước khi xuất PDF.'))
+  }), [view])
   useVinaPageExport(portalExport, [portalExport])
 
   return (
@@ -261,8 +251,12 @@ export function PortalConfirmFullPage() {
                 Hồ sơ Đối tác →
               </Link>
             )}
-            {view?.statementId && (
-              <button type="button" className="btn sm" onClick={() => api.exportConfirmationLetterPdf({ statementId: view.statementId })}>
+            {view?.token && (
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => api.exportPortalConfirmationLetterPdf(view.token, view.statementNo).catch(e => setMsg({ ok: false, text: e.message }))}
+              >
                 Xem &amp; Tải Thư Xác nhận A4 (PDF)
               </button>
             )}

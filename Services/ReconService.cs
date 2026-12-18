@@ -157,7 +157,7 @@ public class ReconService(AppDbContext db) : IReconService
         var result = new List<PartnerBalance>();
         foreach (var p in partners)
         {
-            var es = entries.Where(e => e.PartnerId == p.Id).ToList();
+            var es = entries.Where(e => e.PartnerId == p.Id && e.Direction != LedgerDirection.AP).ToList();
             var bal = p.OpeningBalance + es.Sum(e => e.Signed);
             var aging = ComputeAging(p, es, today);
             result.Add(new PartnerBalance(p, bal, aging.Total - aging.Current, aging));
@@ -235,7 +235,7 @@ public class ReconService(AppDbContext db) : IReconService
     {
         var p = await db.Partners.FirstOrDefaultAsync(x => x.Id == partnerId);
         if (p == null) return 0;
-        var q = db.Ledger.AsNoTracking().Where(e => e.PartnerId == partnerId);
+        var q = db.Ledger.AsNoTracking().Where(e => e.PartnerId == partnerId && e.Direction != LedgerDirection.AP);
         if (asOf.HasValue) q = q.Where(e => e.EntryDate <= asOf.Value);
         var es = await q.ToListAsync();
         return p.OpeningBalance + es.Sum(e => e.Signed);
@@ -285,7 +285,7 @@ public class ReconService(AppDbContext db) : IReconService
     {
         var p = await db.Partners.FirstOrDefaultAsync(x => x.Id == partnerId);
         if (p == null) return new Aging(0, 0, 0, 0, 0);
-        var es = await db.Ledger.AsNoTracking().Where(e => e.PartnerId == partnerId).ToListAsync();
+        var es = await db.Ledger.AsNoTracking().Where(e => e.PartnerId == partnerId && e.Direction != LedgerDirection.AP).ToListAsync();
         return ComputeAging(p, es, asOf);
     }
 
@@ -296,7 +296,7 @@ public class ReconService(AppDbContext db) : IReconService
         decimal c = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0;
         foreach (var p in partners)
         {
-            var a = ComputeAging(p, entries.Where(e => e.PartnerId == p.Id).ToList(), asOf);
+            var a = ComputeAging(p, entries.Where(e => e.PartnerId == p.Id && e.Direction != LedgerDirection.AP).ToList(), asOf);
             c += a.Current; b1 += a.B1_30; b2 += a.B31_60; b3 += a.B61_90; b4 += a.Over90;
         }
         return new Aging(c, b1, b2, b3, b4);

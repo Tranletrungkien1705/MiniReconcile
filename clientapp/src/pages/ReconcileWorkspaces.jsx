@@ -53,9 +53,10 @@ export function StatementDetailPage({ onChanged }) {
       setAging(agRes?.data || null)
       const rawLogs = auRes?.data?.items || auRes?.data || []
       setAudits(rawLogs.filter(a =>
-        String(a.entityId || '') === String(st.id) ||
+        String(a.recordId || '') === String(st.id) ||
+        String(a.recordId || '') === String(st.no) ||
         String(a.entityName || '').toLowerCase().includes('statement') ||
-        String(a.detail || a.summary || '').includes(st.no)
+        String(a.details || '').includes(st.no)
       ))
     } catch (e) {
       setErr(e.message)
@@ -390,8 +391,8 @@ export function StatementDetailPage({ onChanged }) {
                     <td className="muted tnum">{fmtDateTime(a.createdAt || a.timestamp)}</td>
                     <td><Badge text={a.action || 'AUDIT'} css="primary" /></td>
                     <td className="mono">{a.actor || a.userName || 'system'}</td>
-                    <td className="mono">{a.entityName || 'Statement'} #{a.entityId || s.id}</td>
-                    <td>{a.detail || a.summary || a.note || '—'}</td>
+                    <td className="mono">{a.entityName || 'Statement'} #{a.recordId || s.id}</td>
+                    <td>{a.details || '—'}</td>
                   </tr>
                 ))}
                 {audits.length === 0 && (
@@ -455,8 +456,9 @@ export function PartnerDetailPage({ onChanged, onOpenCreateStatement }) {
       setDisputes(allDisp.filter(x => Number(x.partnerId) === Number(pd.id) || x.partnerName === pd.name))
       const rawLogs = auRes?.data?.items || auRes?.data || []
       setAudits(rawLogs.filter(a =>
-        String(a.entityId || '') === String(pd.id) ||
-        String(a.detail || a.summary || '').includes(pd.code)
+        String(a.recordId || '') === String(pd.id) ||
+        String(a.recordId || '') === String(pd.code) ||
+        String(a.details || '').includes(pd.code)
       ))
     } catch (er) {
       setErr(er.message)
@@ -847,7 +849,7 @@ export function PartnerDetailPage({ onChanged, onOpenCreateStatement }) {
                       <td className="muted tnum">{fmtDateTime(a.createdAt || a.timestamp)}</td>
                       <td><Badge text={a.action || 'AUDIT'} css="primary" /></td>
                       <td className="mono">{a.actor || 'system'}</td>
-                      <td>{a.detail || a.summary || '—'}</td>
+                      <td>{a.details || '—'}</td>
                     </tr>
                   ))}
                   {audits.length === 0 && <tr><td colSpan={4} className="muted center" style={{ padding: 18 }}>Chưa có nhật ký kiểm toán.</td></tr>}

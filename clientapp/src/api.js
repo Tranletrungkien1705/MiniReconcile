@@ -137,6 +137,10 @@ export const api = {
   portalStatement: (token) => req(`/portal/${encodeURIComponent(token)}`),
   portalWorkspaceDetail: (token) => req(`/portal/${encodeURIComponent(token)}/detail`),
   respondPortal: (token, b) => req(`/portal/${encodeURIComponent(token)}/respond`, { method: 'POST', body: b }),
+  exportPortalConfirmationLetterPdf: (token, statementNo) =>
+    downloadFile(`${base}/portal/${encodeURIComponent(token)}/confirmation-letter.pdf`, {}, `Thu-Xac-Nhan-Cong-No-${statementNo || token}.pdf`),
+  exportPortalStatementExcel: (token, statementNo) =>
+    downloadFile(`${base}/portal/${encodeURIComponent(token)}/statement.xlsx`, {}, `${statementNo || 'MiniReconcile-Portal'}.xlsx`),
 
   // Wave 2 & 3 Masters
   bankAccounts: (p) => req(`/bank-accounts${qs(p)}`),

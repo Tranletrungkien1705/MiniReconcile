@@ -686,6 +686,46 @@ public class ApiV1Controller : ControllerBase
         return ok ? Ok(new { ok, msg, data = view }) : BadRequest(new { error = msg });
     }
 
+    [AllowAnonymous]
+    [HttpGet("portal/{token}/confirmation-letter.pdf")]
+    public async Task<IActionResult> ExportPortalConfirmationLetterPdf(string token, [FromServices] IReconExportService exportSvc)
+    {
+        var detail = await W23.GetPortalWorkspaceDetailAsync(token);
+        if (detail == null) return NotFound(new { error = "Liên kết Portal không tồn tại." });
+        var bytes = await exportSvc.ExportConfirmationLetterPdfAsync(
+            detail.PartnerId > 0 ? detail.PartnerId : null,
+            detail.Portal.StatementId);
+        var fname = $"Thu-Xac-Nhan-Cong-No-{detail.Portal.StatementNo}.pdf";
+        return File(bytes, "application/pdf", fname);
+    }
+
+    [AllowAnonymous]
+    [HttpGet("portal/{token}/statement.xlsx")]
+    public async Task<IActionResult> ExportPortalStatementExcel(string token, [FromServices] IReconExportService exportSvc)
+    {
+        var detail = await W23.GetPortalWorkspaceDetailAsync(token);
+        if (detail == null) return NotFound(new { error = "Liên kết Portal không tồn tại." });
+        var req = new TableExportRequest(
+            Title: $"Đối soát Công nợ {detail.Portal.StatementNo}",
+            Subtitle: null,
+            FileName: $"{detail.Portal.StatementNo}.xlsx",
+            Headers: ["Ngày CT", "Số chứng từ", "Nghiệp vụ", "Phát sinh Nợ (VND)", "Phát sinh Có (VND)", "Số dư lũy kế (VND)", "Hạn TT", "Diễn giải"],
+            Rows: detail.RunningLines.Select(l => new List<object?>
+            {
+                l.EntryDate.ToString("dd/MM/yyyy"),
+                l.DocNo,
+                l.TypeText,
+                l.Debit,
+                l.Credit,
+                l.RunningBalance,
+                l.DueDate?.ToString("dd/MM/yyyy") ?? "—",
+                l.Note ?? ""
+            }).ToList(),
+            ColumnWidths: null);
+        var bytes = exportSvc.ExportTableExcel(req);
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"{detail.Portal.StatementNo}.xlsx");
+    }
+
     // Bank Accounts Master
     [HttpGet("bank-accounts")]
     public async Task<IActionResult> BankAccounts([FromQuery] string? q = null, [FromQuery] int page = 1, [FromQuery] int pageSize = 15)
