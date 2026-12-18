@@ -581,7 +581,7 @@ export function PortalConfirmFullPage() {
               <select value={issueStmtId} onChange={e => setIssueStmtId(e.target.value)} style={{ minWidth: 220 }}>
                 <option value="">— Chọn bảng đối soát —</option>
                 {statementsList.map(s => (
-                  <option key={s.id} value={s.id}>{s.no} — {s.partnerName} ({fmtMoney(s.closingBalance)})</option>
+                  <option key={s.id} value={s.id}>{s.no} — {s.partner || s.partnerName || ''} ({fmtMoney(s.closingBalance)})</option>
                 ))}
               </select>
               <button type="button" className="btn sm" disabled={busy || !issueStmtId} onClick={handleIssueNewPortal}>

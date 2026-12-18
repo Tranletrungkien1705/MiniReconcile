@@ -660,6 +660,7 @@ public class ApiV1Controller : ControllerBase
     public async Task<IActionResult> ListPortalTokens([FromQuery] string? q = null)
         => Ok(new { items = await W23.ListPortalTokensAsync(q) });
 
+    [AllowAnonymous]
     [HttpGet("portal/{token}")]
     public async Task<IActionResult> GetPortalStatement(string token)
     {
@@ -667,6 +668,7 @@ public class ApiV1Controller : ControllerBase
         return view == null ? NotFound(new { error = "Liên kết Portal không tồn tại." }) : Ok(view);
     }
 
+    [AllowAnonymous]
     [HttpGet("portal/{token}/detail")]
     public async Task<IActionResult> GetPortalWorkspaceDetail(string token)
     {
@@ -674,6 +676,7 @@ public class ApiV1Controller : ControllerBase
         return detail == null ? NotFound(new { error = "Liên kết Portal không tồn tại." }) : Ok(detail);
     }
 
+    [AllowAnonymous]
     [HttpPost("portal/{token}/respond")]
     public async Task<IActionResult> RespondPortalStatement(string token, [FromBody] PortalRespondReq r)
     {

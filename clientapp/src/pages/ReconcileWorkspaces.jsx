@@ -541,7 +541,7 @@ export function PartnerDetailPage({ onChanged, onOpenCreateStatement }) {
             <div className="row" style={{ gap: 8, marginBottom: 6 }}>
               <button type="button" className="btn ghost xs" onClick={() => nav('/partners')}>← Danh bạ Đối tác</button>
               <span className="badge primary mono">{p.code}</span>
-              <Badge text={`${p.partnerType || 'Partner'} · ${p.direction || 'AR'}`} css="info" />
+              <Badge text={`${p.partnerType || 'Partner'} · ${p.directionText || 'AR'}`} css="info" />
               <Badge text={p.status} css={p.status === 'CreditHold' ? 'danger' : p.status === 'Active' ? 'success' : 'secondary'} />
             </div>
             <h1 className="card-title" style={{ fontSize: 19 }}>{p.name}</h1>
@@ -860,7 +860,7 @@ export function PartnerDetailPage({ onChanged, onOpenCreateStatement }) {
 
       {editingPartner && (
         <PartnerFormModal
-          initial={{ ...p, direction: p.direction === 'AP' ? 1 : p.direction === 'Both' ? 2 : 0 }}
+          initial={{ ...p, direction: typeof p.direction === 'number' ? p.direction : (p.direction === 'AP' ? 1 : p.direction === 'Both' ? 2 : 0) }}
           onClose={() => setEditingPartner(false)}
           onSaved={m => { setEditingPartner(false); flash(true, m); load(); onChanged?.() }}
         />

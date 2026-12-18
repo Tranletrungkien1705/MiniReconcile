@@ -90,10 +90,11 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 });
 static bool IsAnonymousPath(PathString path)
 {
-    // Anonymous allowed only for health, auth, consent, copilot endpoints; everything outside /api (static files, SPA fallback) is public.
+    // Anonymous allowed only for health, auth, consent, copilot, and zero-login portal endpoints; everything outside /api (static files, SPA fallback) is public.
     if (path.StartsWithSegments("/health") || path.StartsWithSegments("/healthz")
         || path.StartsWithSegments("/api/auth") || path.StartsWithSegments("/api/v1/auth")
-        || path.StartsWithSegments("/api/v1/consent") || path.StartsWithSegments("/api/v1/copilot")) return true;
+        || path.StartsWithSegments("/api/v1/consent") || path.StartsWithSegments("/api/v1/copilot")
+        || path.StartsWithSegments("/api/v1/portal")) return true;
     return !path.StartsWithSegments("/api");
 }
 static AuthorizationPolicy BuildSecurePolicy() => new AuthorizationPolicyBuilder()
