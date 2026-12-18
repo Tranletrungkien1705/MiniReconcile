@@ -282,3 +282,37 @@ tbody tr.clickable:hover { background: var(--brand-soft); }
     max-width: 100%;
   }
 }
+
+@media (min-width: 1201px) {
+  .workbench-grid .table-wrap table {
+    table-layout: fixed;
+    width: 100%;
+  }
+  .workbench-grid .table-wrap th,
+  .workbench-grid .table-wrap td {
+    padding: 6px 4px;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .workbench-grid .table-wrap th:first-child,
+  .workbench-grid .table-wrap td:first-child {
+    width: 24px;
+    text-align: center;
+  }
+  .workbench-grid .table-wrap th:nth-child(3),
+  .workbench-grid .table-wrap td:nth-child(3) {
+    width: 86px;
+  }
+  .workbench-grid .table-wrap th:nth-child(4),
+  .workbench-grid .table-wrap td:nth-child(4) {
+    width: 84px;
+  }
+  .workbench-grid .table-wrap th:nth-child(5),
+  .workbench-grid .table-wrap td:nth-child(5) {
+    width: 58px;
+  }
+  .workbench-grid .table-wrap .cell-ellipsis {
+    max-width: 100% !important;
+  }
+}
