@@ -1235,7 +1235,9 @@ export function DisputeDetailPage({ onChanged }) {
                     <button type="button" className="btn danger sm" onClick={rejectWo}>Từ chối đề xuất</button>
                   </>
                 )}
-                <button type="button" className="btn gray sm" onClick={() => transition(4)}>Chuyển thẳng Write-Off TK {glCode}</button>
+                {(d.status === 1 || d.status === 2) && (
+                  <button type="button" className="btn gray sm" onClick={() => transition(4)}>Chuyển thẳng Write-Off TK {glCode}</button>
+                )}
               </div>
             )}
           </div>

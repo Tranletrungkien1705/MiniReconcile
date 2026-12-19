@@ -212,17 +212,18 @@ app.MapGet("/api/summary", async (IReconService svc) =>
     return Results.Ok(new { receivable = d.TotalReceivable, partners = d.PartnerCount, overdue = d.OverdueCount, pendingStatements = d.PendingStatements });
 });
 
-app.MapGet("/api/partner-balance", async (string code, IReconService svc, AppDbContext db) =>
+app.MapGet("/api/partner-balance", async (string code, IReconService svc, AppDbContext db, ITenantContext tenant) =>
 {
     var p = await db.Partners.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Code == code.Trim());
     if (p == null) return Results.NotFound(new { code, found = false });
+    tenant.OrgId = p.OrgId;
     var bal = await svc.BalanceOfAsync(p.Id);
     var aging = await svc.AgingForAsync(p.Id, DateTime.Today);
     var entries = await db.Ledger.AsNoTracking().IgnoreQueryFilters().Where(e => e.PartnerId == p.Id)
         .OrderByDescending(e => e.EntryDate).Take(10).ToListAsync();
     return Results.Ok(new
     {
-        found = true, p.Code, p.Name, balance = bal, overdue = aging.Over90 + aging.B61_90 + aging.B31_60,
+        found = true, p.Code, p.Name, balance = bal, overdue = aging.Total - aging.Current,
         aging = new { current = aging.Current, d1_30 = aging.B1_30, d31_60 = aging.B31_60, d61_90 = aging.B61_90, over90 = aging.Over90 },
         recent = entries.Select(e => new { date = e.EntryDate.ToString("yyyy-MM-dd"), e.DocNo, type = e.Type == LedgerType.Debit ? "Nợ" : "Có", e.Amount, e.Note })
     });

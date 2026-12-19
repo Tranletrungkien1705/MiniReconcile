@@ -596,7 +596,10 @@ export function StatementForm({ initialPartnerId, onClose, onSaved }) {
   const save = async () => {
     try {
       if (!f.partnerId) { setErr('Vui lòng chọn đối tác.'); return }
-      await api.createStatement({ partnerId: Number(f.partnerId), from: f.from || null, to: f.to || null })
+      const payload = { partnerId: Number(f.partnerId) }
+      if (f.from) payload.from = f.from
+      if (f.to) payload.to = f.to
+      await api.createStatement(payload)
       onSaved('Đã lập bảng đối soát và đóng băng các bút toán trong kỳ.')
     } catch (e) { setErr(e.message) }
   }

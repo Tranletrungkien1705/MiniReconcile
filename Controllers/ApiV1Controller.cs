@@ -218,7 +218,9 @@ public class ApiV1Controller : ControllerBase
     [HttpPost("statements")]
     public async Task<IActionResult> CreateStatement([FromBody] StatementReq r)
     {
-        var (ok, msg, id) = await svc.CreateStatementAsync(r.PartnerId, r.From == default ? DateTime.Today.AddMonths(-1) : r.From, r.To == default ? DateTime.Today : r.To);
+        var from = r.From is { } f && f != default ? f : DateTime.Today.AddMonths(-1);
+        var to = r.To is { } t && t != default ? t : DateTime.Today;
+        var (ok, msg, id) = await svc.CreateStatementAsync(r.PartnerId, from, to);
         if (ok) await cache.RemoveByPrefixAsync($"recon:dash:{tenant.OrgId}");
         return ok ? Ok(new { id, msg }) : BadRequest(new { error = msg });
     }
@@ -959,7 +961,7 @@ public class EntryReq
     public int Direction { get; set; } public decimal Amount { get; set; } public DateTime? DueDate { get; set; }
     public string? Note { get; set; } public string? ChannelCode { get; set; }
 }
-public class StatementReq { public int PartnerId { get; set; } public DateTime From { get; set; } public DateTime To { get; set; } }
+public class StatementReq { public int PartnerId { get; set; } public DateTime? From { get; set; } public DateTime? To { get; set; } }
 public class StmtStatusReq { public int Status { get; set; } public string? Note { get; set; } }
 public class RunThreeWayReq { public int? RuleId { get; set; } }
 public class ManualMatchReq { public int? BankLineId { get; set; } public int? PlatformLineId { get; set; } public int? LedgerEntryId { get; set; } public string? Note { get; set; } }
