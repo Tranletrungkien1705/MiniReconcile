@@ -495,8 +495,8 @@ export default function App() {
           <Route path="statements/:id" element={<StatementDetailPage onChanged={bump} />} />
           <Route path="ar/netting" element={<NettingBatchesPage refreshKey={refreshKey} />} />
           <Route path="ar/netting/:id" element={<NettingBatchDetailPage onChanged={bump} />} />
-          <Route path="portal" element={<PortalConfirmFullPage />} />
-          <Route path="portal/:token" element={<PortalConfirmFullPage />} />
+          <Route path="portal" element={<PortalConfirmFullPage authenticated={Boolean(session.authenticated)} />} />
+          <Route path="portal/:token" element={<PortalConfirmFullPage authenticated={Boolean(session.authenticated)} />} />
           <Route path="reports" element={<ReconBiPage refreshKey={refreshKey} />} />
           <Route path="masters/channels" element={<ChannelsLogisticsMasterPage refreshKey={refreshKey} />} />
           <Route path="masters/rules" element={<ToleranceRulesPage />} />

@@ -233,16 +233,19 @@ app.MapPost("/api/ext/ledger", async (ExtLedgerDto dto, IReconService svc, AppDb
 {
     if (string.IsNullOrWhiteSpace(dto.PartnerCode)) return Results.BadRequest(new { error = "Cần PartnerCode." });
     if (dto.Amount <= 0) return Results.BadRequest(new { error = "Số tiền phải > 0." });
-    var p = await db.Partners.FirstOrDefaultAsync(x => x.Code == dto.PartnerCode);
+    var code = dto.PartnerCode.Trim().ToUpperInvariant();
+    var p = await db.Partners.FirstOrDefaultAsync(x => x.Code == code);
     if (p == null)
     {
-        await svc.CreatePartnerAsync(new Partner { Code = dto.PartnerCode.Trim(), Name = dto.PartnerName ?? dto.PartnerCode.Trim() });
-        p = await db.Partners.FirstOrDefaultAsync(x => x.Code == dto.PartnerCode);
+        var partnerName = string.IsNullOrWhiteSpace(dto.PartnerName) ? code : dto.PartnerName.Trim();
+        await svc.CreatePartnerAsync(new Partner { Code = code, Name = partnerName });
+        p = await db.Partners.FirstOrDefaultAsync(x => x.Code == code);
     }
+    if (p == null) return Results.Problem("Không thể khởi tạo đối tác.");
     var date = DateTime.TryParse(dto.Date, out var dt) ? dt : DateTime.Today;
     var (ok, msg) = await svc.AddEntryAsync(new LedgerEntry
     {
-        PartnerId = p!.Id, Type = (LedgerType)dto.Type, Amount = dto.Amount, DocNo = dto.RefNo ?? "",
+        PartnerId = p.Id, Type = (LedgerType)dto.Type, Amount = dto.Amount, DocNo = dto.RefNo ?? "",
         EntryDate = date, DueDate = dto.Type == 0 ? date.AddDays(30) : null, Note = dto.Note
     });
     var bal = await svc.BalanceOfAsync(p.Id);

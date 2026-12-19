@@ -145,7 +145,8 @@ public sealed record PortalWorkspaceDetailDto(
     string? OtpHint,
     List<PortalRunningLineDto> RunningLines,
     List<object> Disputes,
-    List<object> AuditLogs);
+    List<object> AuditLogs,
+    Guid OrgId = default);
 
 public sealed record PortalViewDto(
     string OrgName,
@@ -1381,7 +1382,8 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
             pt?.OtpCode,
             runningLines,
             disputes,
-            auditLogs);
+            auditLogs,
+            st?.OrgId ?? pt?.OrgId ?? Guid.Empty);
     }
 
     public async Task<PortalViewDto?> GetPortalStatementAsync(string token)

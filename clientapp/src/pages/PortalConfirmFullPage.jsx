@@ -18,7 +18,7 @@ function statusViLabel(status) {
   return 'Đang chờ xác nhận'
 }
 
-export function PortalConfirmFullPage() {
+export function PortalConfirmFullPage({ authenticated = false }) {
   const { token: urlToken } = useParams()
   const nav = useNavigate()
 
@@ -45,6 +45,7 @@ export function PortalConfirmFullPage() {
   const drawingRef = useRef(false)
 
   const loadDirectory = async (q = '') => {
+    if (!authenticated) return []
     try {
       const [tRes, sRes] = await Promise.all([
         api.portalTokens(q),
@@ -79,8 +80,14 @@ export function PortalConfirmFullPage() {
   }
 
   useEffect(() => {
-    loadDirectory()
-  }, [])
+    if (authenticated) {
+      loadDirectory()
+    } else {
+      setTokensList([])
+      setStatementsList([])
+      setActiveTab(prev => (prev === 'directory' ? 'lines' : prev))
+    }
+  }, [authenticated])
 
   useEffect(() => {
     const active = urlToken || tokenInput
@@ -162,7 +169,7 @@ export function PortalConfirmFullPage() {
       })
       setMsg({ ok: true, text: r.data.msg })
       await loadDetail(detail.portal.token)
-      await loadDirectory(tokensQuery)
+      if (authenticated) await loadDirectory(tokensQuery)
     } catch (e) {
       setMsg({ ok: false, text: e.message })
     } finally {
@@ -333,9 +340,11 @@ export function PortalConfirmFullPage() {
           <button type="button" className={`btn sm ${activeTab === 'sign' ? '' : 'ghost'}`} onClick={() => setActiveTab('sign')}>
             2. Xác nhận OTP 6 số, Ký tay &amp; Khiếu nại {flaggedDocs.length > 0 ? `(${flaggedDocs.length} dòng lệch)` : ''}
           </button>
-          <button type="button" className={`btn sm ${activeTab === 'directory' ? '' : 'ghost'}`} onClick={() => { setActiveTab('directory'); loadDirectory(tokensQuery) }}>
-            3. Quản lý toàn bộ Link OTP Portal ({tokensList.length})
-          </button>
+          {authenticated && (
+            <button type="button" className={`btn sm ${activeTab === 'directory' ? '' : 'ghost'}`} onClick={() => { setActiveTab('directory'); loadDirectory(tokensQuery) }}>
+              3. Quản lý toàn bộ Link OTP Portal ({tokensList.length})
+            </button>
+          )}
           <button type="button" className={`btn sm ${activeTab === 'audit' ? '' : 'ghost'}`} onClick={() => setActiveTab('audit')}>
             4. Hồ sơ Đối tác, Tranh chấp ({disputes.length}) &amp; Nhật ký Audit ({auditLogs.length})
           </button>
@@ -564,7 +573,7 @@ export function PortalConfirmFullPage() {
       )}
 
       {/* TAB 3: Full Directory of All Issued OTP Portal Tokens + Issue New Link */}
-      {activeTab === 'directory' && (
+      {authenticated && activeTab === 'directory' && (
         <div className="card">
           <div className="card-header" style={{ flexWrap: 'wrap', gap: 12 }}>
             <div>

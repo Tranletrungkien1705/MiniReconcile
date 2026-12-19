@@ -694,6 +694,7 @@ public class ApiV1Controller : ControllerBase
     {
         var detail = await W23.GetPortalWorkspaceDetailAsync(token);
         if (detail == null) return NotFound(new { error = "Liên kết Portal không tồn tại." });
+        if (detail.OrgId != Guid.Empty) tenant.OrgId = detail.OrgId;
         var bytes = await exportSvc.ExportConfirmationLetterPdfAsync(
             detail.PartnerId > 0 ? detail.PartnerId : null,
             detail.Portal.StatementId);
