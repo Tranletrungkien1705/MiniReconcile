@@ -286,8 +286,8 @@ export function PortalConfirmFullPage({ authenticated = false }) {
           </button>
           <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
             {(tokensList.length > 0 ? tokensList.slice(0, 4) : [
-              { token: 'PORTAL-GP-202601', partnerCode: 'GP', otpCode: '482910' },
-              { token: 'PORTAL-GHTK-202601', partnerCode: 'GHTK', otpCode: '739150' }
+              { token: 'PORTAL-GP-202601', partnerCode: 'GP' },
+              { token: 'PORTAL-GHTK-202601', partnerCode: 'GHTK' }
             ]).map(t => (
               <button
                 key={t.token}
@@ -498,14 +498,9 @@ export function PortalConfirmFullPage({ authenticated = false }) {
                 <Field label="Chức vụ / Bộ phận">
                   <input value={signerTitle} onChange={e => setSignerTitle(e.target.value)} placeholder="Kế toán trưởng / Giám đốc tài chính" />
                 </Field>
-                <Field label={`Mã OTP 6 chữ số * ${detail?.otpHint ? `(Gợi ý môi trường test: ${detail.otpHint})` : ''}`}>
+                <Field label="Mã OTP 6 chữ số *">
                   <div className="row" style={{ gap: 8 }}>
                     <input value={otp} onChange={e => setOtp(e.target.value)} placeholder="Nhập 6 số OTP" maxLength={6} style={{ flex: 1, fontFamily: 'monospace', fontSize: 16, letterSpacing: '0.2em' }} />
-                    {detail?.otpHint && (
-                      <button type="button" className="btn ghost sm" onClick={() => setOtp(detail.otpHint)}>
-                        Điền OTP mẫu
-                      </button>
-                    )}
                   </div>
                 </Field>
                 {flaggedDocs.length > 0 && (

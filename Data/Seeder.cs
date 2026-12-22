@@ -691,7 +691,7 @@ public static class Seeder
                 db.PartnerPortalTokens.Add(new PartnerPortalToken
                 {
                     OrgId = orgId, StatementId = sGp.Id, PartnerId = sGp.PartnerId,
-                    Token = "PORTAL-GP-202601", OtpCode = "482910", ExpiresAt = DateTime.UtcNow.AddDays(14), Status = "Active"
+                    Token = "PORTAL-GP-202601", OtpCode = System.Security.Cryptography.RandomNumberGenerator.GetInt32(100000, 1000000).ToString(), ExpiresAt = DateTime.UtcNow.AddDays(14), Status = "Active"
                 });
             }
             if (sGhtk != null)
@@ -699,7 +699,7 @@ public static class Seeder
                 db.PartnerPortalTokens.Add(new PartnerPortalToken
                 {
                     OrgId = orgId, StatementId = sGhtk.Id, PartnerId = sGhtk.PartnerId,
-                    Token = "PORTAL-GHTK-202601", OtpCode = "739150", ExpiresAt = DateTime.UtcNow.AddDays(14), Status = "Active"
+                    Token = "PORTAL-GHTK-202601", OtpCode = System.Security.Cryptography.RandomNumberGenerator.GetInt32(100000, 1000000).ToString(), ExpiresAt = DateTime.UtcNow.AddDays(14), Status = "Active"
                 });
             }
             await db.SaveChangesAsync();

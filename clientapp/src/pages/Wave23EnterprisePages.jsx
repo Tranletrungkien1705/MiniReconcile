@@ -380,8 +380,8 @@ export function PortalConfirmPage() {
             <div className="muted">Đối tác mở link an toàn + nhập OTP 6 số để Xác nhận khớp số dư hoặc Khiếu nại trực tiếp</div>
           </div>
           <div className="row">
-            <button type="button" className="btn ghost xs" onClick={() => { nav('/portal/PORTAL-GP-202601'); setOtp('482910') }}>Mẫu: GP (OTP 482910)</button>
-            <button type="button" className="btn ghost xs" onClick={() => { nav('/portal/PORTAL-GHTK-202601'); setOtp('739150') }}>Mẫu: GHTK (OTP 739150)</button>
+            <button type="button" className="btn ghost xs" onClick={() => { nav('/portal/PORTAL-GP-202601') }}>Mẫu: GP</button>
+            <button type="button" className="btn ghost xs" onClick={() => { nav('/portal/PORTAL-GHTK-202601') }}>Mẫu: GHTK</button>
           </div>
         </div>
 
@@ -426,7 +426,7 @@ export function PortalConfirmPage() {
             {view.tokenStatus === 'Active' ? (
               <div className="card" style={{ background: 'var(--surface-subtle)', marginBottom: 0 }}>
                 <div className="form-grid" style={{ alignItems: 'flex-end' }}>
-                  <Field label="Mã OTP 6 số *"><input value={otp} onChange={e => setOtp(e.target.value)} placeholder="VD: 482910" maxLength={6} /></Field>
+                  <Field label="Mã OTP 6 số *"><input value={otp} onChange={e => setOtp(e.target.value)} placeholder="6 chữ số" maxLength={6} /></Field>
                   <Field label="Ghi chú nếu có chênh lệch / khiếu nại"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Để trống nếu số dư hoàn toàn khớp..." /></Field>
                   <div className="row">
                     <button type="button" className="btn success sm" onClick={() => submitPortal(true)}>Xác nhận Khớp Số dư</button>

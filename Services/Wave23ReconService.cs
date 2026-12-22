@@ -142,7 +142,6 @@ public sealed record PortalWorkspaceDetailDto(
     decimal PartnerCreditLimit,
     int PartnerPaymentTermsDays,
     string? ClientIp,
-    string? OtpHint,
     List<PortalRunningLineDto> RunningLines,
     List<object> Disputes,
     List<object> AuditLogs,
@@ -1379,7 +1378,6 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
             partner?.CreditLimit ?? 0m,
             partner?.PaymentTermDays ?? 30,
             pt?.ClientIp,
-            pt?.OtpCode,
             runningLines,
             disputes,
             auditLogs,
@@ -1430,12 +1428,19 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
             lines.Select(l => new PortalStatementLineDto(l.Id, l.EntryDate, l.DocNo, Ui.Ledger(l.Type), l.Amount, l.Signed, l.Note)).ToList());
     }
 
+    private const int MaxPortalOtpAttempts = 5;
+
     public async Task<(bool ok, string msg, PortalViewDto? view)> RespondPortalStatementAsync(string token, string otp, bool confirm, string? disputeNote, string? clientIp)
     {
         var pt = await db.PartnerPortalTokens.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Token == token);
         if (pt == null) return (false, "Liên kết xác nhận công nợ không tồn tại.", null);
         if (pt.ExpiresAt < DateTime.UtcNow) return (false, "Liên kết Portal đã hết hạn, vui lòng yêu cầu kế toán cấp lại.", null);
         if (pt.Status != "Active") return (false, $"Bảng đối soát đã được đối tác phản hồi trước đó ({pt.Status}).", null);
+        // Giữ chỗ một lượt thử bằng UPDATE có điều kiện để các yêu cầu đồng thời không vượt được giới hạn.
+        var reserved = await db.PartnerPortalTokens.IgnoreQueryFilters()
+            .Where(t => t.Id == pt.Id && t.OtpAttempts < MaxPortalOtpAttempts)
+            .ExecuteUpdateAsync(u => u.SetProperty(t => t.OtpAttempts, t => t.OtpAttempts + 1));
+        if (reserved == 0) return (false, "Liên kết đã bị khóa do nhập sai OTP quá nhiều lần, vui lòng yêu cầu kế toán cấp lại.", null);
         if (!string.Equals(otp?.Trim(), pt.OtpCode, StringComparison.Ordinal))
             return (false, "Mã OTP 6 chữ số không chính xác.", null);
 

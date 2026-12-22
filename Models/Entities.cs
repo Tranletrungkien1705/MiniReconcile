@@ -344,6 +344,7 @@ public class PartnerPortalToken : IOrgOwned
     public int PartnerId { get; set; }
     public string Token { get; set; } = "";
     public string OtpCode { get; set; } = "";
+    public int OtpAttempts { get; set; }
     public DateTime ExpiresAt { get; set; } = DateTime.UtcNow.AddDays(7);
     public DateTime? ViewedAt { get; set; }
     public DateTime? ConfirmedAt { get; set; }

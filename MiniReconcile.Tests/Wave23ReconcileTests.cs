@@ -137,6 +137,23 @@ public class Wave23ReconcileTests
     }
 
     [Fact]
+    public async Task PortalDetail_DoesNotExposeOtp_And_LocksAfterFiveWrongAttempts()
+    {
+        Assert.DoesNotContain(typeof(PortalWorkspaceDetailDto).GetProperties(), p => p.Name.Contains("Otp"));
+
+        var (db, _, w23, _, conn) = await NewHarnessAsync();
+        using (conn)
+        {
+            var stmt = await db.Statements.FirstAsync(s => s.Status == StatementStatus.Sent);
+            var (_, _, tok) = await w23.IssuePortalTokenAsync(stmt.Id, "recon_ops");
+            for (var i = 0; i < 5; i++)
+                Assert.False((await w23.RespondPortalStatementAsync(tok!.Token, "000000", true, null, null)).ok);
+
+            Assert.False((await w23.RespondPortalStatementAsync(tok!.Token, tok.OtpCode, true, null, null)).ok);
+        }
+    }
+
+    [Fact]
     public async Task ZeroLoginPortalOtp_NettingMakerChecker_DsoLeakageBi_And_Exports_Work()
     {
         var (db, _, w23, exp, conn) = await NewHarnessAsync();
