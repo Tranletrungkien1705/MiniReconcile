@@ -29,7 +29,7 @@ public static class ReconcileCopilotHelper
                 .ToList();
 
             if (roles.Count == 0)
-                roles.Add("ArApAccountant");
+                roles.Add("User");
 
             return new CopilotActorContext(
                 uid,
@@ -40,32 +40,14 @@ public static class ReconcileCopilotHelper
                 http.Connection.RemoteIpAddress?.ToString());
         }
 
-        if (http.Request.Headers.TryGetValue("X-Copilot-Role", out var roleHdr) && !string.IsNullOrWhiteSpace(roleHdr))
-        {
-            var requestedRoles = roleHdr.ToString()
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .ToList();
-            return new CopilotActorContext(
-                UserId: http.Request.Headers["X-Copilot-User"].FirstOrDefault() ?? "header-actor",
-                Email: null,
-                FullName: "Kế toán Đối soát",
-                Roles: requestedRoles.Count > 0 ? requestedRoles : ["Guest"],
-                TenantId: tenantStr,
-                IpAddress: http.Connection.RemoteIpAddress?.ToString());
-        }
-
-        return new CopilotActorContext(
-            UserId: "recon_specialist",
-            Email: null,
-            FullName: "Kế toán Công nợ & Đối soát 3PL",
-            Roles: ["ArApAccountant", "Recon3PL"],
-            TenantId: tenantStr,
-            IpAddress: http.Connection.RemoteIpAddress?.ToString());
+        // Không có phiên đã ký thì là khách: không nhận vai từ header, không gán tài khoản nghiệp vụ mặc định.
+        return new CopilotActorContext("guest", null, "Khách truy cập", ["Guest"], tenantStr, http.Connection.RemoteIpAddress?.ToString());
     }
 
     public static IServiceScope CreateTenantScope(IServiceScopeFactory scopeFactory, CopilotActorContext actor)
     {
         var scope = scopeFactory.CreateScope();
+        scope.ServiceProvider.GetRequiredService<ITenantContext>().UserName = actor.Email ?? actor.UserId;
         if (!string.IsNullOrWhiteSpace(actor.TenantId) && Guid.TryParse(actor.TenantId, out var oid) && oid != Guid.Empty)
         {
             scope.ServiceProvider.GetRequiredService<ITenantContext>().OrgId = oid;

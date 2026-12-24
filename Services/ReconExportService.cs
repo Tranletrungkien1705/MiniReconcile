@@ -621,7 +621,8 @@ public sealed class ReconExportService : IReconExportService
             subtitle,
             $"Xuất lúc: {DateTime.Now:dd/MM/yyyy HH:mm}",
             "MiniReconcile 3-Way Financial Reconciliation",
-            landscape: headers.Count > 5);
+            landscape: headers.Count > 5,
+            size: LowMemPdfWriter.SizeFor(headers.Count));
 
         var weights = Enumerable.Range(0, headers.Count)
             .Select(i => req.ColumnWidths != null && i < req.ColumnWidths.Count && req.ColumnWidths[i] > 0 ? req.ColumnWidths[i] : 1.0)

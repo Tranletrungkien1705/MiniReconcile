@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { api, fmtDate, fmtMoney } from '../api'
+import { api, fmtDate, fmtMoney, num } from '../api'
 import { Badge, Field, Flash, Icon, Modal, Pager } from '../components/Ui'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext'
 
@@ -409,7 +409,7 @@ export function ToleranceRulesPage() {
             <button type="button" className="btn gray sm" onClick={() => setModal(null)}>Hủy</button>
             <button type="button" className="btn sm" onClick={async () => {
               try {
-                const payload = { ...modal, priority: Number(modal.priority) || 1, maxAmountToleranceVnd: Number(modal.maxAmountToleranceVnd) || 0, maxPctTolerance: Number(modal.maxPctTolerance) || 0, dateWindowDays: Number(modal.dateWindowDays) || 3 }
+                const payload = { ...modal, priority: num(modal.priority, 1), maxAmountToleranceVnd: num(modal.maxAmountToleranceVnd, 0), maxPctTolerance: num(modal.maxPctTolerance, 0), dateWindowDays: num(modal.dateWindowDays, 3) }
                 const r = modal.id ? await api.updateToleranceRule(modal.id, payload) : await api.createToleranceRule(payload)
                 setMsg({ ok: true, text: r.data.msg }); setModal(null); load()
               } catch (e) { setMsg({ ok: false, text: e.message }) }

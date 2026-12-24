@@ -44,6 +44,7 @@ builder.Services.AddVinaCorePlatform(opts =>
 {
     opts.ConnectionString = usePostgres ? DbUtil.ToNpgsql(conn) : conn;
     opts.SystemCode = "MiniReconcile";
+    opts.ReadOnlyPostPaths = ["/api/v1/tolerance-rules/{id}/dry-run"]; // chỉ tính và xuất, không ghi dữ liệu
     opts.GeminiModel = Environment.GetEnvironmentVariable("GEMINI_MODEL") ?? VinaGeminiOpenAiClient.DefaultGeminiModel;
     opts.ResolveActor = ReconcileCopilotHelper.ResolveActor;
     opts.Persona = new VinaCopilotPersona(
@@ -137,6 +138,7 @@ if (usePostgres && !app.Environment.IsEnvironment("Testing"))
             {
                 try
                 {
+                    await using var startupLock = await VinaCore.Core.Data.VinaSafeMigrator.LockStartupAsync(conn, "minireconcile");
                     using var scope = app.Services.CreateScope();
                     await Seeder.SeedAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
                     seedState.MarkReady();
@@ -190,6 +192,8 @@ app.Use(async (ctx, next) =>
         var org = await ldb.Orgs.FirstOrDefaultAsync(o => o.ApiKey == key && o.IsActive);
         if (org != null) ctx.RequestServices.GetRequiredService<ITenantContext>().OrgId = org.Id;
     }
+    if (ctx.User.Identity?.IsAuthenticated == true)
+        ctx.RequestServices.GetRequiredService<ITenantContext>().UserName = ctx.User.FindFirst("email")?.Value ?? ctx.User.FindFirst("sub")?.Value;
     await next();
 });
 
@@ -212,14 +216,13 @@ app.MapGet("/api/summary", async (IReconService svc) =>
     return Results.Ok(new { receivable = d.TotalReceivable, partners = d.PartnerCount, overdue = d.OverdueCount, pendingStatements = d.PendingStatements });
 });
 
-app.MapGet("/api/partner-balance", async (string code, IReconService svc, AppDbContext db, ITenantContext tenant) =>
+app.MapGet("/api/partner-balance", async (string code, IReconService svc, AppDbContext db) =>
 {
-    var p = await db.Partners.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Code == code.Trim());
+    var p = await db.Partners.FirstOrDefaultAsync(x => x.Code == code.Trim());
     if (p == null) return Results.NotFound(new { code, found = false });
-    tenant.OrgId = p.OrgId;
     var bal = await svc.BalanceOfAsync(p.Id);
     var aging = await svc.AgingForAsync(p.Id, DateTime.Today);
-    var entries = await db.Ledger.AsNoTracking().IgnoreQueryFilters().Where(e => e.PartnerId == p.Id)
+    var entries = await db.Ledger.AsNoTracking().Where(e => e.PartnerId == p.Id)
         .OrderByDescending(e => e.EntryDate).Take(10).ToListAsync();
     return Results.Ok(new
     {
@@ -258,7 +261,7 @@ app.MapPost("/api/orgs/register", async (RegisterOrgDto dto, AppDbContext db) =>
     var org = new Org { Code = "ORG-" + Guid.NewGuid().ToString("N")[..4].ToUpperInvariant(), Name = dto.Name.Trim(), ApiKey = "rec_" + Guid.NewGuid().ToString("N") };
     db.Orgs.Add(org); await db.SaveChangesAsync();
     return Results.Ok(new { orgId = org.Id, apiKey = org.ApiKey });
-});
+}).RequireAuthorization(p => p.RequireAssertion(c => c.User.Claims.Any(x => (x.Type is "role" or ClaimTypes.Role) && (x.Value is "Admin" or "SuperAdmin"))));
 
 app.MapPost("/api/import/partners", async (List<ImportPartnerDto> rows, AppDbContext db, ITenantContext tc) =>
 {

@@ -6,7 +6,8 @@ namespace MiniReconcile.Data;
 public class AppDbContext : DbContext
 {
     private readonly Guid _orgId;
-    public AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext tenant) : base(options) => _orgId = tenant.OrgId;
+    private readonly ITenantContext _tenant;
+    public AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext tenant) : base(options) => (_orgId, _tenant) = (tenant.OrgId, tenant);
 
     public DbSet<Org> Orgs => Set<Org>();
     public DbSet<Partner> Partners => Set<Partner>();
@@ -169,9 +170,18 @@ public class AppDbContext : DbContext
 
     public override int SaveChanges() { StampOrg(); return base.SaveChanges(); }
     public override Task<int> SaveChangesAsync(CancellationToken ct = default) { StampOrg(); return base.SaveChangesAsync(ct); }
+    /// <summary>Việc nền hoặc link công khai có mã bí mật: ghi thay cho đúng tổ chức sở hữu bản ghi vừa đọc.</summary>
+    public void ActAs(Guid orgId) => _tenant.OrgId = orgId;
+
     private void StampOrg()
     {
+        // Nhật ký luôn kèm tài khoản đăng nhập thật bên cạnh vai người dùng tự chọn trên màn hình.
+        if (_tenant.UserName is { } who)
+            foreach (var log in ChangeTracker.Entries<AuditLog>())
+                if (log.State == EntityState.Added && !log.Entity.Actor.Contains(who))
+                    log.Entity.Actor = string.IsNullOrWhiteSpace(log.Entity.Actor) ? who : $"{log.Entity.Actor} ({who})";
         foreach (var e in ChangeTracker.Entries<IOrgOwned>())
-            if (e.State == EntityState.Added && e.Entity.OrgId == Guid.Empty) e.Entity.OrgId = _orgId;
+            if (e.State == EntityState.Added) e.Entity.OrgId = _tenant.OrgId;   // không nhận mã tổ chức từ thân yêu cầu
+            else if (e.State == EntityState.Modified && e.Property(x => x.OrgId).IsModified) e.Entity.OrgId = e.Property(x => x.OrgId).OriginalValue;
     }
 }

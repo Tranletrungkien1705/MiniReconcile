@@ -1,5 +1,8 @@
 const base = '/api/v1'
 
+/** Số người dùng nhập; chỉ bỏ trống mới lấy mặc định, số 0 giữ nguyên. */
+export const num = (v, d = 0) => (v === '' || v == null || Number.isNaN(Number(v)) ? d : Number(v))
+
 async function req(path, opts = {}) {
   const res = await fetch(base + path, {
     headers: { 'Content-Type': 'application/json' },
@@ -63,6 +66,7 @@ export const api = {
   partner: (id) => req(`/partners/${id}`),
   createPartner: (b) => req('/partners', { method: 'POST', body: b }),
   updatePartner: (id, b) => req(`/partners/${id}`, { method: 'PUT', body: b }),
+  savePartnerMedia: (id, b) => req(`/partners/${id}/media`, { method: 'PUT', body: b }),
   deletePartner: (id) => req(`/partners/${id}`, { method: 'DELETE' }),
   addEntry: (id, b) => req(`/partners/${id}/entries`, { method: 'POST', body: b }),
   updateEntry: (id, b) => req(`/entries/${id}`, { method: 'PUT', body: b }),

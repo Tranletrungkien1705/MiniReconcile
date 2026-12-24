@@ -553,6 +553,9 @@ public static class Seeder
     private static async Task SeedHcmBranchAsync(AppDbContext db)
     {
         if (await db.Partners.IgnoreQueryFilters().AnyAsync(p => p.OrgId == HcmOrgId)) return;
+        db.ActAs(HcmOrgId);
+        try
+        {
         var t = DateTime.Today;
         var p1 = new Partner
         {
@@ -580,6 +583,8 @@ public static class Seeder
             Scope = "All", Priority = 1, MaxAmountToleranceVnd = 5_000m, MaxPctTolerance = 0.5m, DateWindowDays = 3, IsActive = true
         });
         await db.SaveChangesAsync();
+        }
+        finally { db.ActAs(TenantContext.DefaultOrgId); }
     }
 
     private static async Task SeedWave23MastersAsync(AppDbContext db)

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
-import { api, fmtDate, fmtDateTime, fmtMoney } from '../api'
+import { api, fmtDate, fmtDateTime, fmtMoney, num } from '../api'
 import { Badge, Field, Flash, Icon, Modal, Pager } from '../components/Ui'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext'
 
@@ -478,13 +478,13 @@ export function ChannelsLogisticsMasterPage({ refreshKey }) {
     try {
       let r
       if (tab === 'bank') {
-        const p = { ...modal, openingBalance: Number(modal.openingBalance) || 0, lastStatementBalance: Number(modal.lastStatementBalance) || 0 }
+        const p = { ...modal, openingBalance: num(modal.openingBalance, 0), lastStatementBalance: num(modal.lastStatementBalance, 0) }
         r = modal.id ? await api.updateBankAccount(modal.id, p) : await api.createBankAccount(p)
       } else if (tab === 'mkt') {
-        const p = { ...modal, payoutCycleDays: Number(modal.payoutCycleDays) || 7, commissionPct: Number(modal.commissionPct) || 0, paymentFeePct: Number(modal.paymentFeePct) || 0, serviceFeePct: Number(modal.serviceFeePct) || 0, withholdVatPct: Number(modal.withholdVatPct) || 1, withholdPitPct: Number(modal.withholdPitPct) || 0.5 }
+        const p = { ...modal, payoutCycleDays: num(modal.payoutCycleDays, 7), commissionPct: num(modal.commissionPct, 0), paymentFeePct: num(modal.paymentFeePct, 0), serviceFeePct: num(modal.serviceFeePct, 0), withholdVatPct: num(modal.withholdVatPct, 1), withholdPitPct: num(modal.withholdPitPct, 0.5) }
         r = modal.id ? await api.updateMarketplaceChannel(modal.id, p) : await api.createMarketplaceChannel(p)
       } else {
-        const p = { ...modal, codSlaDays: Number(modal.codSlaDays) || 3, codFeePct: Number(modal.codFeePct) || 1, minCodFee: Number(modal.minCodFee) || 0, returnFeePct: Number(modal.returnFeePct) || 0 }
+        const p = { ...modal, codSlaDays: num(modal.codSlaDays, 3), codFeePct: num(modal.codFeePct, 1), minCodFee: num(modal.minCodFee, 0), returnFeePct: num(modal.returnFeePct, 0) }
         r = modal.id ? await api.updateShippingCarrier(modal.id, p) : await api.createShippingCarrier(p)
       }
       setMsg({ ok: true, text: r.data.msg }); setModal(null); load()
@@ -828,8 +828,8 @@ export function TermsReasonsPeriodsAuditPage({ refreshKey }) {
             try {
               let r
               if (tab === 'periods') r = await api.createFiscalPeriod(modal)
-              else if (tab === 'terms') { const p = { ...modal, netDays: Number(modal.netDays) || 30, graceDays: Number(modal.graceDays) || 0, latePenaltyAnnualPct: Number(modal.latePenaltyAnnualPct) || 0 }; r = modal.id ? await api.updatePaymentTerm(modal.id, p) : await api.createPaymentTerm(p) }
-              else { const p = { ...modal, approvalThresholdAmount: Number(modal.approvalThresholdAmount) || 0, slaHours: Number(modal.slaHours) || 48 }; r = modal.id ? await api.updateVarianceReason(modal.id, p) : await api.createVarianceReason(p) }
+              else if (tab === 'terms') { const p = { ...modal, netDays: num(modal.netDays, 30), graceDays: num(modal.graceDays, 0), latePenaltyAnnualPct: num(modal.latePenaltyAnnualPct, 0) }; r = modal.id ? await api.updatePaymentTerm(modal.id, p) : await api.createPaymentTerm(p) }
+              else { const p = { ...modal, approvalThresholdAmount: num(modal.approvalThresholdAmount, 0), slaHours: num(modal.slaHours, 48) }; r = modal.id ? await api.updateVarianceReason(modal.id, p) : await api.createVarianceReason(p) }
               setMsg({ ok: true, text: r.data.msg }); setModal(null); load()
             } catch (e) { setMsg({ ok: false, text: e.message }) }
           }}>Lưu</button></>

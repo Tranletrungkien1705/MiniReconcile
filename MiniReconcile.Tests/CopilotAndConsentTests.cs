@@ -47,11 +47,8 @@ public sealed class CopilotAndConsentTests
         });
         Assert.Equal(HttpStatusCode.OK, okResp.StatusCode);
 
-        var latestResp = await http.GetAsync("/api/v1/consent/me?userId=rec-01");
-        Assert.Equal(HttpStatusCode.OK, latestResp.StatusCode);
-        var latest = await latestResp.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.True(latest.GetProperty("hasAcceptedTier1").GetBoolean());
-        Assert.True(latest.GetProperty("latestRecord").GetProperty("consentProfileAndLogin").GetBoolean());
+        // Khách không đọc được bản ghi của người khác; chính chủ đọc lại được: xem VinaConsentAccessTests.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/api/v1/consent/me?userId=rec-01")).StatusCode);
 
         // Anonymous business API MUST be blocked with 401
         var anonSummary = await http.GetAsync("/api/summary");
@@ -61,8 +58,10 @@ public sealed class CopilotAndConsentTests
     [Fact]
     public async Task ReconcileCopilot_ExecutesRealDbTools_ConfirmCard_AndEnforcesRbac()
     {
-        await using var host = await ReconcileApiHost.StartAsync();
+        using var sso = new TestSso();
+        await using var host = await ReconcileApiHost.StartAsync(sso.BaseUrl);
         using var http = new HttpClient { BaseAddress = host.BaseAddress };
+        http.DefaultRequestHeaders.Authorization = new("Bearer", sso.Token("ketoan", "ArApAccountant"));
 
         var metaResp = await http.GetAsync("/api/v1/copilot/meta");
         Assert.Equal(HttpStatusCode.OK, metaResp.StatusCode);
@@ -114,16 +113,34 @@ public sealed class CopilotAndConsentTests
         var confirmJson = await confirmResp.Content.ReadFromJsonAsync<JsonElement>();
         Assert.False(string.IsNullOrWhiteSpace(confirmJson.GetProperty("entityCode").GetString()));
 
-        // RBAC enforcement: Guest role denied with 401 Unauthorized
-        using var rbacReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/copilot/chat")
+        // Tên người làm do trình duyệt gửi không thay được tài khoản thật trong nhật ký.
+        var issued = await http.PostAsJsonAsync("/api/v1/statements/1/issue-portal-token", new { actor = "chief_acc" });
+        Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
+        using var admin = new HttpClient { BaseAddress = host.BaseAddress };
+        admin.DefaultRequestHeaders.Authorization = new("Bearer", sso.Token("quantri", "Admin"));
+        Assert.Contains("ketoan@x.vn", await admin.GetStringAsync("/api/v1/audit-logs"));
+
+        // Khách hỏi số liệu hay ra lệnh ghi đều bị từ chối trên mọi đường của trợ lý, kể cả khi tự khai vai trong header.
+        using var guest = new HttpClient { BaseAddress = host.BaseAddress };
+        foreach (var asked in new string?[] { null, "Guest", "Admin,ArApAccountant" })
         {
-            Content = JsonContent.Create(new { message = "Chạy đối soát 3 chiều tự động ngay" })
-        };
-        rbacReq.Headers.Add("X-Copilot-Role", "Guest");
-        var rbacResp = await http.SendAsync(rbacReq);
-        Assert.Equal(HttpStatusCode.Unauthorized, rbacResp.StatusCode);
-        var rbacJson = await rbacResp.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.True(rbacJson.GetProperty("blockedByRbac").GetBoolean());
+            guest.DefaultRequestHeaders.Remove("X-Copilot-Role");
+            if (asked is not null) guest.DefaultRequestHeaders.Add("X-Copilot-Role", asked);
+            foreach (var message in new[] { "Danh sách tranh chấp và sai lệch đang mở", "Chạy đối soát 3 chiều tự động ngay" })
+            {
+                var denied = await guest.PostAsJsonAsync("/api/v1/copilot/chat", new { message, role = "Admin" });
+                Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+                var body = await denied.Content.ReadFromJsonAsync<JsonElement>();
+                Assert.True(body.GetProperty("blockedByRbac").GetBoolean());
+                Assert.False(body.TryGetProperty("table", out var table) && table.ValueKind == JsonValueKind.Object);
+            }
+            foreach (var path in new[] { "history", "audit", "apis" })
+                Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync("/api/v1/copilot/" + path)).StatusCode);
+            foreach (var path in new[] { "confirm/", "cancel/" })
+                Assert.Equal(HttpStatusCode.Unauthorized, (await guest.PostAsync("/api/v1/copilot/" + path + actionId, null)).StatusCode);
+            var guestMeta = await guest.GetFromJsonAsync<JsonElement>("/api/v1/copilot/meta");
+            Assert.Equal(0, guestMeta.GetProperty("allowedTools").GetArrayLength());
+        }
     }
 
     private sealed class ReconcileApiHost : IAsyncDisposable
@@ -139,7 +156,7 @@ public sealed class CopilotAndConsentTests
             BaseAddress = baseAddress;
         }
 
-        public static async Task<ReconcileApiHost> StartAsync()
+        public static async Task<ReconcileApiHost> StartAsync(string? sso = null)
         {
             var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
@@ -161,6 +178,7 @@ public sealed class CopilotAndConsentTests
             psi.Environment["PORT"] = port.ToString();
             psi.Environment["CONNECTION_STRING"] = $"Data Source={dbPath}";
             psi.Environment["REDIS_URL"] = "";
+            if (sso is not null) psi.Environment["SSO_AUTHORITY"] = sso;
 
             var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start MiniReconcile host");
             var baseUri = new Uri($"http://127.0.0.1:{port}");

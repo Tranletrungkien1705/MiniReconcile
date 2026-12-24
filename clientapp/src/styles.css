@@ -48,12 +48,12 @@ body {
   text-decoration: none; transition: background .14s, border-color .14s, color .14s; white-space: nowrap;
 }
 .vc-top-btn:hover { background: var(--brand-soft); border-color: var(--brand-border); color: var(--brand); }
-.vc-top-btn.sso { background: #00703c; color: #fff; border-color: #00703c; font-weight: 700; }
-.vc-top-btn.sso:hover { background: #005a30; color: #fff; }
+.vc-top-btn.sso { background: var(--brand); color: #fff; border-color: var(--brand); font-weight: 700; }
+.vc-top-btn.sso:hover { background: var(--brand-hover); color: #fff; }
 .vc-sso-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px 3px 9px; min-height: 34px; border-radius: 999px; background: #f8fafc; border: 1px solid var(--border); font-size: 12px; font-weight: 600; color: #0f172a; white-space: nowrap; }
-.vc-sso-tenant { padding: 1px 6px; border-radius: 999px; background: #ecfdf5; color: #00703c; font-size: 11px; font-weight: 700; }
-.vc-sso-logout { border: none; background: #00703c; color: #fff; font-size: 11.5px; font-weight: 600; padding: 4px 9px; border-radius: 999px; cursor: pointer; font-family: inherit; }
-.vc-sso-logout:hover { background: #005a30; }
+.vc-sso-tenant { padding: 1px 6px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); font-size: 11px; font-weight: 700; }
+.vc-sso-logout { border: none; background: var(--brand); color: #fff; font-size: 11.5px; font-weight: 600; padding: 4px 9px; border-radius: 999px; cursor: pointer; font-family: inherit; }
+.vc-sso-logout:hover { background: var(--brand-hover); }
 .vc-org-select {
   width: auto; max-width: 180px; height: 34px; padding: 0 8px; font-size: 12px; font-weight: 600;
   border-radius: 9px; border: 1px solid var(--border);

@@ -64,6 +64,7 @@ public interface IReconService
     Task<(bool ok, string msg, int id)> CreatePartnerSafeAsync(Partner p);
     Task<(bool ok, string msg)> UpdatePartnerAsync(int id, Partner p);
     Task<(bool ok, string msg)> DeletePartnerAsync(int id);
+    Task<(bool ok, string msg)> SetPartnerMediaAsync(int id, string? image, string? video, string? pdf);
 
     Task<decimal> BalanceOfAsync(int partnerId, DateTime? asOf = null);
     Task<List<LedgerEntry>> LedgerAsync(int partnerId);
@@ -187,6 +188,22 @@ public class ReconService(AppDbContext db) : IReconService
         db.Partners.Add(p);
         await db.SaveChangesAsync();
         return (true, $"Đã thêm đối tác {p.Code}.", p.Id);
+    }
+
+    public async Task<(bool ok, string msg)> SetPartnerMediaAsync(int id, string? image, string? video, string? pdf)
+    {
+        var p = await db.Partners.FirstOrDefaultAsync(x => x.Id == id);
+        if (p == null) return (false, "Không tìm thấy đối tác.");
+        foreach (var (v, kind, name) in new[] { (image, "data:image/", "Ảnh"), (video, "data:video/", "Video"), (pdf, "data:application/pdf", "PDF") })
+        {
+            if (string.IsNullOrWhiteSpace(v)) continue;
+            if (!v.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !v.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !v.StartsWith(kind, StringComparison.OrdinalIgnoreCase))
+                return (false, $"{name}: chỉ nhận đường dẫn http(s) hoặc đúng loại tệp.");
+            if (v.Length > 7_000_000) return (false, $"{name}: tệp tối đa 5 MB.");
+        }
+        (p.ImageUrl, p.VideoUrl, p.PdfUrl) = (image, video, pdf);
+        await db.SaveChangesAsync();
+        return (true, "Đã lưu tệp đối tác.");
     }
 
     public async Task<(bool ok, string msg)> UpdatePartnerAsync(int id, Partner p)

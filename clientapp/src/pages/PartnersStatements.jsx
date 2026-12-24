@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api, fmtDate, fmtMoney, PARTNER_TYPES, SSTATUS } from '../api'
+import { api, fmtDate, fmtMoney, PARTNER_TYPES, SSTATUS, num } from '../api'
 import { AgingBars, Badge, Drawer, Field, Flash, Icon, Modal, Pager } from '../components/Ui'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext'
 
-const MEDIA_SPLIT_RX = /(?:\r?\n|;\s*(?=https?:|data:|\/)|,\s*(?=https?:|data:|\/))/i
+const MEDIA_SPLIT_RX = /(?:\r?\n|;\s*(?=https?:|data:|\/)|(?<!base64),\s*(?=https?:|data:|\/))/i
 
 function splitMediaUrls(raw) {
   if (!raw) return []
@@ -169,7 +169,7 @@ export function PartnerFormModal({ initial, onClose, onSaved }) {
       const payload = {
         ...f,
         direction: Number(f.direction) || 0,
-        paymentTermDays: Number(f.paymentTermDays) || 30,
+        paymentTermDays: num(f.paymentTermDays, 30),
         creditLimit: Number(f.creditLimit) || 0,
         openingBalance: Number(f.openingBalance) || 0,
         openingApBalance: Number(f.openingApBalance) || 0
@@ -210,20 +210,26 @@ export function PartnerDrawer({ id, onClose, onChanged, onOpenCreateStatement })
   const [msg, setMsg] = useState(null)
   const [e, setE] = useState({ entryDate: new Date().toISOString().slice(0, 10), docNo: '', type: 0, direction: 0, amount: '', dueDate: '', note: '', channelCode: 'ERP' })
   const [editEntry, setEditEntry] = useState(null)
-  const [mediaDoc, setMediaDoc] = useState(() => {
-    try {
-      const saved = localStorage.getItem(`mr_partner_media_${id}`)
-      return saved ? JSON.parse(saved) : { imageUrl: '', videoUrl: '', pdfUrl: '' }
-    } catch { return { imageUrl: '', videoUrl: '', pdfUrl: '' } }
-  })
-  const updateMediaDoc = (k, v) => {
-    setMediaDoc(prev => {
-      const next = { ...prev, [k]: v }
-      try { localStorage.setItem(`mr_partner_media_${id}`, JSON.stringify(next)) } catch (err) { console.warn('localStorage save partner media failed:', err) }
-      return next
-    })
+  const [mediaDoc, setMediaDoc] = useState({ imageUrl: '', videoUrl: '', pdfUrl: '' })
+  const saveMedia = async (next) => {
+    try { const r = await api.savePartnerMedia(id, next); setMsg({ ok: true, text: r.data.msg }) } catch (er) { setMsg({ ok: false, text: er.message }); load() }
   }
-  const load = () => api.partner(id).then(r => setP(r.data))
+  const pickMedia = async (k, ev) => {
+    const f = ev.target.files?.[0]; ev.target.value = ''
+    if (!f) return
+    if (f.size > 5 * 1024 * 1024) { setMsg({ ok: false, text: 'Tệp tối đa 5 MB.' }); return }
+    try { const next = { ...mediaDoc, [k]: await readMediaFileDataUrl(f) }; setMediaDoc(next); await saveMedia(next) } catch (er) { setMsg({ ok: false, text: er.message }) }
+  }
+  const updateMediaDoc = (k, v) => setMediaDoc(prev => ({ ...prev, [k]: v }))
+  const load = () => api.partner(id).then(r => {
+    setP(r.data)
+    const { imageUrl, videoUrl, pdfUrl } = r.data; const server = { imageUrl: imageUrl || '', videoUrl: videoUrl || '', pdfUrl: pdfUrl || '' }
+    let old = null // bản cũ chỉ nằm trong trình duyệt này: đưa lên máy chủ một lần
+    try { old = JSON.parse(localStorage.getItem(`mr_partner_media_${id}`)) } catch { /* dữ liệu cũ hỏng thì bỏ qua */ }
+    if (old && !imageUrl && !videoUrl && !pdfUrl && (old.imageUrl || old.videoUrl || old.pdfUrl)) {
+      setMediaDoc(old); api.savePartnerMedia(id, old).then(() => localStorage.removeItem(`mr_partner_media_${id}`)).catch(er => setMsg({ ok: false, text: er.message }))
+    } else setMediaDoc(server)
+  }).catch(er => setMsg({ ok: false, text: er.message }))
   useEffect(() => { load() }, [id])
   const flash = (ok, text) => { setMsg({ ok, text }); setTimeout(() => setMsg(null), 3500) }
 
@@ -282,17 +288,17 @@ export function PartnerDrawer({ id, onClose, onChanged, onOpenCreateStatement })
         />
         <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
           <Field label="Ảnh/Logo ĐT (URL / Tệp)">
-            <input value={mediaDoc.imageUrl || ''} onChange={ev => updateMediaDoc('imageUrl', ev.target.value)} placeholder="https://... hoặc data:image/..." />
-            <input type="file" accept="image/*" style={{ marginTop: 4 }} onChange={async ev => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) updateMediaDoc('imageUrl', await readMediaFileDataUrl(f)) }} />
+            <input value={mediaDoc.imageUrl || ''} onChange={ev => updateMediaDoc('imageUrl', ev.target.value)} onBlur={() => saveMedia(mediaDoc)} placeholder="https://... hoặc data:image/..." />
+            <input type="file" accept="image/*" style={{ marginTop: 4 }} onChange={ev => pickMedia('imageUrl', ev)} />
           </Field>
           <Field label="Video đối soát (URL / Tệp)">
-            <input value={mediaDoc.videoUrl || ''} onChange={ev => updateMediaDoc('videoUrl', ev.target.value)} placeholder="URL MP4/WebM..." />
-            <input type="file" accept="video/mp4,video/webm,video/*" style={{ marginTop: 4 }} onChange={async ev => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) updateMediaDoc('videoUrl', await readMediaFileDataUrl(f)) }} />
+            <input value={mediaDoc.videoUrl || ''} onChange={ev => updateMediaDoc('videoUrl', ev.target.value)} onBlur={() => saveMedia(mediaDoc)} placeholder="URL MP4/WebM..." />
+            <input type="file" accept="video/mp4,video/webm,video/*" style={{ marginTop: 4 }} onChange={ev => pickMedia('videoUrl', ev)} />
             {mediaDoc.videoUrl && <video controls preload="metadata" src={mediaDoc.videoUrl} style={{ width: '100%', maxHeight: 90, borderRadius: 6, marginTop: 4, background: '#0f172a' }} />}
           </Field>
           <Field label="Hồ sơ PDF / Biên bản (URL / Tệp)">
-            <input value={mediaDoc.pdfUrl || ''} onChange={ev => updateMediaDoc('pdfUrl', ev.target.value)} placeholder="URL PDF..." />
-            <input type="file" accept="application/pdf,.pdf" style={{ marginTop: 4 }} onChange={async ev => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) updateMediaDoc('pdfUrl', await readMediaFileDataUrl(f)) }} />
+            <input value={mediaDoc.pdfUrl || ''} onChange={ev => updateMediaDoc('pdfUrl', ev.target.value)} onBlur={() => saveMedia(mediaDoc)} placeholder="URL PDF..." />
+            <input type="file" accept="application/pdf,.pdf" style={{ marginTop: 4 }} onChange={ev => pickMedia('pdfUrl', ev)} />
             {mediaDoc.pdfUrl && <a href={mediaDoc.pdfUrl} target="_blank" rel="noreferrer" className="btn ghost xs" style={{ marginTop: 4 }}>Mở PDF ↗</a>}
           </Field>
         </div>

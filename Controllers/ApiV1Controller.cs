@@ -13,6 +13,9 @@ namespace MiniReconcile.Controllers;
 [Produces("application/json")]
 public class ApiV1Controller : ControllerBase
 {
+    /// <summary>Nhật ký phiếu ghi tài khoản đăng nhập thật cạnh vai do màn hình gửi lên.</summary>
+    private string? Who(string? role) => tenant.UserName is not { } who ? role : string.IsNullOrWhiteSpace(role) ? who : $"{role} ({who})";
+
     private readonly IReconService svc;
     private readonly ICache cache;
     private readonly ITenantContext tenant;
@@ -89,7 +92,7 @@ public class ApiV1Controller : ControllerBase
         {
             p.Id, p.Code, p.Name, p.PartnerType, direction = (int)p.Direction, directionText = p.Direction.ToString(),
             p.TaxCode, p.Phone, p.Email, p.Address, p.PaymentTermDays, p.CreditLimit,
-            p.OpeningBalance, p.OpeningApBalance, p.BankAccountNo, p.BankName, p.Status,
+            p.OpeningBalance, p.OpeningApBalance, p.BankAccountNo, p.BankName, p.Status, p.ImageUrl, p.VideoUrl, p.PdfUrl,
             balance, aging = AgingDto.From(aging),
             ledger = ledger.Select(e => new
             {
@@ -109,7 +112,7 @@ public class ApiV1Controller : ControllerBase
         {
             Name = r.Name ?? "", Code = r.Code ?? "", PartnerType = r.PartnerType ?? "Dealer",
             Direction = (LedgerDirection)r.Direction, TaxCode = r.TaxCode, Phone = r.Phone, Email = r.Email,
-            Address = r.Address, PaymentTermDays = r.PaymentTermDays > 0 ? r.PaymentTermDays : 30,
+            Address = r.Address, PaymentTermDays = r.PaymentTermDays >= 0 ? r.PaymentTermDays : 30,
             CreditLimit = r.CreditLimit, OpeningBalance = r.OpeningBalance, OpeningApBalance = r.OpeningApBalance,
             BankAccountNo = r.BankAccountNo, BankName = r.BankName, Status = r.Status ?? "Active"
         });
@@ -125,13 +128,21 @@ public class ApiV1Controller : ControllerBase
         {
             Name = r.Name ?? "", Code = r.Code ?? "", PartnerType = r.PartnerType ?? "Dealer",
             Direction = (LedgerDirection)r.Direction, TaxCode = r.TaxCode, Phone = r.Phone, Email = r.Email,
-            Address = r.Address, PaymentTermDays = r.PaymentTermDays > 0 ? r.PaymentTermDays : 30,
+            Address = r.Address, PaymentTermDays = r.PaymentTermDays >= 0 ? r.PaymentTermDays : 30,
             CreditLimit = r.CreditLimit, OpeningBalance = r.OpeningBalance, OpeningApBalance = r.OpeningApBalance,
             BankAccountNo = r.BankAccountNo, BankName = r.BankName, Status = r.Status ?? "Active"
         });
         if (!ok) return msg.Contains("tồn tại") ? Conflict(new { error = msg }) : BadRequest(new { error = msg });
         await cache.RemoveByPrefixAsync($"recon:dash:{tenant.OrgId}");
         return Ok(new { ok, msg });
+    }
+
+    /// <summary>Ảnh, video, hồ sơ của đối tác: lưu ở máy chủ để máy nào cũng thấy.</summary>
+    [HttpPut("partners/{id:int}/media")]
+    public async Task<IActionResult> UpdatePartnerMedia(int id, [FromBody] PartnerMediaReq r)
+    {
+        var (ok, msg) = await svc.SetPartnerMediaAsync(id, r.ImageUrl, r.VideoUrl, r.PdfUrl);
+        return ok ? Ok(new { ok, msg }) : BadRequest(new { error = msg });
     }
 
     [HttpDelete("partners/{id:int}")]
@@ -493,14 +504,14 @@ public class ApiV1Controller : ControllerBase
     [HttpPost("disputes/{id:int}/transition")]
     public async Task<IActionResult> TransitionDispute(int id, [FromBody] DisputeTransitionReq r)
     {
-        var (ok, msg, t) = await svc.TransitionDisputeAsync(id, (DisputeStatus)r.Status, r.Note, r.WriteOffGlCode, r.Actor);
+        var (ok, msg, t) = await svc.TransitionDisputeAsync(id, (DisputeStatus)r.Status, r.Note, r.WriteOffGlCode, Who(r.Actor));
         return ok ? Ok(new { ok, msg, ticket = ToDisputeDto(t!) }) : BadRequest(new { error = msg });
     }
 
     [HttpPost("disputes/{id:int}/comments")]
     public async Task<IActionResult> AddDisputeComment(int id, [FromBody] DisputeCommentReq r)
     {
-        var (ok, msg, t) = await svc.AddDisputeCommentAsync(id, r.Note ?? "", r.Actor);
+        var (ok, msg, t) = await svc.AddDisputeCommentAsync(id, r.Note ?? "", Who(r.Actor));
         return ok ? Ok(new { ok, msg, ticket = ToDisputeDto(t!) }) : BadRequest(new { error = msg });
     }
 
@@ -519,9 +530,12 @@ public class ApiV1Controller : ControllerBase
         return page.HasValue ? Ok(ReconService.Paginate(all, page.Value, pageSize ?? 15)) : Ok(new { currentOrgId = tenant.OrgId, items = all });
     }
 
+    private bool IsAdmin => User.Claims.Any(c => (c.Type is "role" or System.Security.Claims.ClaimTypes.Role) && (c.Value is "Admin" or "SuperAdmin"));
+
     [HttpPost("orgs")]
     public async Task<IActionResult> CreateOrg([FromBody] OrgReq r)
     {
+        if (!IsAdmin) return StatusCode(403, new { error = "Chỉ quản trị viên được quản lý tổ chức." });
         var (ok, msg, org) = await svc.CreateOrgAsync(new Org
         {
             Code = r.Code ?? "", Name = r.Name ?? "", TaxCode = r.TaxCode, Address = r.Address,
@@ -534,6 +548,7 @@ public class ApiV1Controller : ControllerBase
     [HttpPut("orgs/{id:guid}")]
     public async Task<IActionResult> UpdateOrg(Guid id, [FromBody] OrgReq r)
     {
+        if (!IsAdmin) return StatusCode(403, new { error = "Chỉ quản trị viên được quản lý tổ chức." });
         var (ok, msg, org) = await svc.UpdateOrgAsync(id, new Org
         {
             Code = r.Code ?? "", Name = r.Name ?? "", TaxCode = r.TaxCode, Address = r.Address,
@@ -546,6 +561,7 @@ public class ApiV1Controller : ControllerBase
     [HttpDelete("orgs/{id:guid}")]
     public async Task<IActionResult> DeleteOrg(Guid id)
     {
+        if (!IsAdmin) return StatusCode(403, new { error = "Chỉ quản trị viên được quản lý tổ chức." });
         var (ok, msg) = await svc.DeleteOrgAsync(id);
         return ok ? Ok(new { ok, msg }) : BadRequest(new { error = msg });
     }
@@ -564,6 +580,7 @@ public class ApiV1Controller : ControllerBase
     [HttpPost("orgs/{id:guid}/rotate-key")]
     public async Task<IActionResult> RotateOrgKey(Guid id)
     {
+        if (!IsAdmin) return StatusCode(403, new { error = "Chỉ quản trị viên được quản lý tổ chức." });
         var (ok, msg, org) = await svc.RotateOrgKeyAsync(id);
         return ok ? Ok(new { ok, msg, apiKey = org!.ApiKey, apiKeyMasked = MaskKey(org.ApiKey) }) : BadRequest(new { error = msg });
     }
@@ -947,6 +964,8 @@ public record AgingDto(decimal Current, decimal B1_30, decimal B31_60, decimal B
 }
 public record DashDto(decimal TotalReceivable, int PartnerCount, int OverdueCount, int PendingStatements, AgingDto Aging, List<TopDto> Top);
 public record TopDto(int Id, string Partner, decimal Balance, decimal Overdue);
+
+public record PartnerMediaReq(string? ImageUrl, string? VideoUrl, string? PdfUrl);
 
 public class PartnerReq
 {

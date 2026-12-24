@@ -1238,7 +1238,8 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
             st.Status = StatementStatus.Sent;
 
         var rawOtp = (Math.Abs(BitConverter.ToInt32(RandomNumberGenerator.GetBytes(4), 0)) % 900000 + 100000).ToString();
-        var tokenStr = $"PORTAL-{st.No}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+        // Link mở bảng công nợ không cần đăng nhập nên mã phải đủ dài để không dò được.
+        var tokenStr = $"PORTAL-{st.No}-{Convert.ToHexString(RandomNumberGenerator.GetBytes(16))}";
 
         var row = new PartnerPortalToken
         {
@@ -1249,6 +1250,8 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
             ExpiresAt = DateTime.UtcNow.AddDays(7),
             Status = "Active"
         };
+        // Mỗi bảng đối soát chỉ một link còn hiệu lực; cấp lại là thu hồi link cũ.
+        foreach (var old in await db.PartnerPortalTokens.Where(t => t.StatementId == st.Id && t.Status == "Active").ToListAsync()) old.Status = "Revoked";
         db.PartnerPortalTokens.Add(row);
         await AddAuditAsync("PartnerPortalToken", st.No, "ISSUE_PORTAL_OTP",
             $"Cấp link xác nhận OTP (hiệu lực 7 ngày) cho {st.Partner?.Name}", actor);
@@ -1446,6 +1449,7 @@ public class Wave23ReconService(AppDbContext db, IReconService baseSvc) : IWave2
 
         var st = await db.Statements.IgnoreQueryFilters().Include(s => s.Partner).FirstOrDefaultAsync(s => s.Id == pt.StatementId);
         if (st == null) return (false, "Không tìm thấy bảng đối soát gốc.", null);
+        db.ActAs(st.OrgId);
 
         pt.ConfirmedAt = DateTime.UtcNow;
         pt.ClientIp = clientIp ?? "portal-web";

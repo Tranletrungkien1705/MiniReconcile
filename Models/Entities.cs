@@ -46,6 +46,9 @@ public class Partner : IOrgOwned
     public string? BankAccountNo { get; set; }
     public string? BankName { get; set; }
     public string Status { get; set; } = "Active";        // Active / CreditHold / Inactive
+    public string? ImageUrl { get; set; }
+    public string? VideoUrl { get; set; }
+    public string? PdfUrl { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public List<LedgerEntry> Entries { get; set; } = new();
