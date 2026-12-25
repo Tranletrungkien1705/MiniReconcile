@@ -167,6 +167,7 @@ FleetObs.ReportLicense(ssoAuthority, "minireconcile");
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use(MiniReconcile.Services.AccountGate.InvokeAsync);
 
 app.MapVinaSsoAuthEndpoints(o =>
 {
