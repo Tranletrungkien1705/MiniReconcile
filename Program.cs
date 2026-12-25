@@ -197,6 +197,7 @@ app.Use(async (ctx, next) =>
         ctx.RequestServices.GetRequiredService<ITenantContext>().UserName = ctx.User.FindFirst("email")?.Value ?? ctx.User.FindFirst("sub")?.Value;
     await next();
 });
+app.Use(MiniReconcile.Services.SessionTenant.InvokeAsync);
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
