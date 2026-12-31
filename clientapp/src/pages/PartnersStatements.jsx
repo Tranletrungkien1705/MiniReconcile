@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { api, fmtDate, fmtMoney, PARTNER_TYPES, SSTATUS, num } from '../api'
 import { AgingBars, Badge, Drawer, Field, Flash, Icon, Modal, Pager } from '../components/Ui'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext'
+import './reconcile-statement-ledger.css'
 
 const MEDIA_SPLIT_RX = /(?:\r?\n|;\s*(?=https?:|data:|\/)|(?<!base64),\s*(?=https?:|data:|\/))/i
 
@@ -410,8 +411,8 @@ export function StatementsPage({ refreshKey, onOpenStatement, onNewStatement, on
   return (
     <>
       <Flash msg={msg} />
-      <div className="card">
-        <div className="card-header">
+      <div className="card recon-stmt-ledger">
+        <div className="card-header recon-stmt-head">
           <div>
             <h1 className="card-title">Quản lý Bảng Đối soát Công nợ Định kỳ</h1>
             <div className="muted">Nhấn vào bảng đối soát để xem chứng từ đóng băng, quy trình Draft → Sent → Confirmed/Disputed → Closed</div>
@@ -421,7 +422,7 @@ export function StatementsPage({ refreshKey, onOpenStatement, onNewStatement, on
           </div>
         </div>
 
-        <div className="filter-bar">
+        <div className="filter-bar recon-stmt-filters">
           <div className="f-item" style={{ maxWidth: 260 }}>
             <label>Tìm theo số bảng hoặc đối tác</label>
             <input value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && (setPage(1), load(1, pageSize))} />
@@ -436,7 +437,7 @@ export function StatementsPage({ refreshKey, onOpenStatement, onNewStatement, on
           <button type="button" className="btn ghost sm" onClick={() => { setPage(1); load(1, pageSize) }}><Icon name="search" size={14} /> Lọc</button>
         </div>
 
-        <div className="table-wrap">
+        <div className="table-wrap recon-stmt-table">
           <table data-no-row-detail="true">
             <thead><tr><th>Số bảng</th><th>Đối tác</th><th>Kỳ đối soát</th><th className="right">Đầu kỳ</th><th className="right">Nợ</th><th className="right">Có</th><th className="right">Cuối kỳ</th><th>Trạng thái</th><th className="right">Thao tác</th></tr></thead>
             <tbody>
@@ -451,7 +452,7 @@ export function StatementsPage({ refreshKey, onOpenStatement, onNewStatement, on
                   <td className="right tnum" style={{ fontWeight: 700 }}>{fmtMoney(s.closingBalance)}</td>
                   <td><Badge text={s.statusText} css={s.statusCss} /></td>
                   <td className="right" onClick={e => e.stopPropagation()}>
-                    <div className="row" style={{ justifyContent: 'flex-end', gap: 4 }}>
+                    <div className="row recon-stmt-actions" style={{ justifyContent: 'flex-end', gap: 4 }}>
                       <button type="button" className="btn ghost xs" onClick={() => api.exportPdf({ statementId: s.id })}>PDF</button>
                       <button type="button" className="btn ghost xs" title="Thư xác nhận số dư PDF" onClick={() => api.exportConfirmationLetterPdf({ statementId: s.id })}>Thư XN</button>
                       {s.status === 0 && (
