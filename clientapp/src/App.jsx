@@ -482,8 +482,8 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Layout orgState={orgState} session={session} onStartSsoLogin={startSsoLogin} onLogout={handleLogout} onTrigger={trigger} flash={flash} onFlash={showFlashMsg} onOpenConsent={() => { setConsentErr(''); setConsentDone(''); setShowConsent(true) }} />}>
           <Route index element={<Dashboard refreshKey={refreshKey} onOpenPartner={openPartnerFull} onNewStatement={() => trigger('newStatement')} />} />
-          <Route path="aging" element={<AgingPage refreshKey={refreshKey} />} />
-          <Route path="Aging" element={<AgingPage refreshKey={refreshKey} />} />
+          <Route path="aging" element={<AgingPage refreshKey={refreshKey} orgId={orgState.currentOrgId} session={session} />} />
+          <Route path="Aging" element={<AgingPage refreshKey={refreshKey} orgId={orgState.currentOrgId} session={session} />} />
           <Route path="three-way" element={<ThreeWayPage refreshKey={refreshKey} />} />
           <Route path="imports" element={<ImportBatchesPage refreshKey={refreshKey} />} />
           <Route path="imports/:id" element={<ImportBatchDetailPage onChanged={bump} />} />

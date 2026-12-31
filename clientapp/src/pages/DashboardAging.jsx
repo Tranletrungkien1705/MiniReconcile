@@ -1,220 +1,287 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { api, fmtDate, fmtMoney } from '../api'
-import { AgingBars, Badge, Drawer, Flash, Icon, Pager } from '../components/Ui'
+import { AgingBars, Badge, Drawer, Icon, Pager } from '../components/Ui'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext'
+import { agingIdentity, agingScope, agingPartnerDigest, rawAgingOwner, sameAgingOwner, agingAlive,
+  AGING_VIEW_TTL, decodeAgingList, decodeAgingDetail } from './agingReadIntent.mjs'
+import './aging-read.css'
 
-export function AgingPage({ refreshKey }) {
-  const [tab, setTab] = useState('AR')
-  const [q, setQ] = useState('')
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(15)
-  const [data, setData] = useState(null)
-  const [drill, setDrill] = useState(null)
-  const [msg, setMsg] = useState(null)
+const initial = { type:'AR', q:'', page:1, pageSize:15, seq:0 }
+const prettyDate = date => date ? date.split('-').reverse().join('/') : '—'
+const shownMoney = value => value == null ? '—' : fmtMoney(value)
+const currentRoute = () => rawAgingOwner(window.location)
 
-  const load = async (p = page, ps = pageSize, t = tab, query = q) => {
-    try {
-      const r = await api.aging({ type: t, q: query, page: p, pageSize: ps })
-      setData(r.data)
-    } catch (e) { setMsg({ ok: false, text: e.message }) }
+export function AgingPage({ refreshKey, orgId, session }) {
+  const loc = useLocation()
+  const [intent, setIntent] = useState(initial)
+  const intentRef = useRef(intent)
+  const [draft, setDraft] = useState('')
+  const [dirty, setDirty] = useState(false)
+  const draftRef = useRef('')
+  const [view, setView] = useState({phase:'waiting'})
+  const [detailView, setDetailView] = useState(null)
+  const [exportError,setExportError] = useState('')
+  const readEpoch = useRef(0), detailEpoch = useRef(0)
+  const activeRead = useRef(null), activeDetail = useRef(null)
+  const identity = agingIdentity(orgId,session)
+  const identityKey = identity ? JSON.stringify(identity) : ''
+  const route = rawAgingOwner(loc)
+  const owner = { identity:identityKey, route, refresh:refreshKey, intent:intent.seq }
+  const liveOwner = useRef(owner)
+  liveOwner.current = owner
+
+  const clearDetail = useCallback(() => {
+    ++detailEpoch.current
+    activeDetail.current?.abort.abort()
+    activeDetail.current = null
+    setDetailView(null)
+    setExportError('')
+  }, [])
+  const clearRead = useCallback((phase = 'held') => {
+    ++readEpoch.current
+    const current = activeRead.current
+    current?.abort.abort()
+    if (current?.timer) clearTimeout(current.timer)
+    activeRead.current = null
+    clearDetail()
+    setView({phase})
+  }, [clearDetail])
+
+  const isLive = (captured) => !!captured.route && captured.route === currentRoute() &&
+    sameAgingOwner(captured,liveOwner.current) && !document.hidden
+  const isSnapshotLive = (snapshot) => activeRead.current?.snapshot === snapshot &&
+    agingAlive(snapshot,liveOwner.current) && isLive(snapshot.owner)
+
+  useEffect(() => {
+    if (dirty) return
+    if (!identityKey || !route || route !== currentRoute() || document.hidden) {
+      clearRead('waiting')
+      return
+    }
+    const captured = {...owner}
+    const request = intent
+    const token = ++readEpoch.current
+    const abort = new AbortController()
+    const expiresAt = Date.now()+AGING_VIEW_TTL
+    clearDetail()
+    activeRead.current = {abort, token, snapshot:null, timer:setTimeout(() => {
+      if (readEpoch.current === token) clearRead('expired')
+    },AGING_VIEW_TTL)}
+    setView({phase:'loading'})
+    const fresh = () => readEpoch.current === token && !abort.signal.aborted && isLive(captured) && Date.now()<expiresAt
+    ;(async () => {
+      try {
+        const scope = await agingScope(JSON.parse(identityKey))
+        if (!fresh()) return
+        if (!scope) { clearRead('held'); return }
+        const { data } = await api.agingView({type:request.type,q:request.q,page:request.page,pageSize:request.pageSize},scope,abort.signal)
+        if (!fresh()) return
+        const report = decodeAgingList(data,scope,request)
+        if (!report) { clearRead('invalid'); return }
+        const snapshot = {owner:captured, scope, report, expiresAt}
+        activeRead.current.snapshot = snapshot
+        setView({phase:'ready',snapshot})
+      } catch {
+        if (fresh()) clearRead('error')
+      }
+    })()
+    return () => {
+      if (activeRead.current?.token === token) {
+        abort.abort()
+        clearTimeout(activeRead.current.timer)
+        activeRead.current = null
+        ++readEpoch.current
+      }
+    }
+  }, [identityKey,route,refreshKey,intent,dirty,clearRead,clearDetail])
+
+  useEffect(() => {
+    const invalidate = () => clearRead('held')
+    const visibility = () => { if(document.hidden) invalidate() }
+    const check = () => {
+      if (activeRead.current && (!liveOwner.current.route || liveOwner.current.route !== currentRoute() ||
+          (activeRead.current.snapshot && !isSnapshotLive(activeRead.current.snapshot)))) invalidate()
+    }
+    window.addEventListener('pagehide',invalidate)
+    window.addEventListener('popstate',invalidate)
+    window.addEventListener('hashchange',invalidate)
+    window.addEventListener('storage',invalidate)
+    window.addEventListener('focus',check)
+    document.addEventListener('visibilitychange',visibility)
+    return () => {
+      window.removeEventListener('pagehide',invalidate)
+      window.removeEventListener('popstate',invalidate)
+      window.removeEventListener('hashchange',invalidate)
+      window.removeEventListener('storage',invalidate)
+      window.removeEventListener('focus',check)
+      document.removeEventListener('visibilitychange',visibility)
+      ++readEpoch.current; ++detailEpoch.current
+      activeRead.current?.abort.abort()
+      if (activeRead.current?.timer) clearTimeout(activeRead.current.timer)
+      activeDetail.current?.abort.abort()
+    }
+  }, [clearRead])
+
+  const change = patch => {
+    clearRead(dirty ? 'dirty' : 'loading')
+    const next = {...intentRef.current,...patch,seq:intentRef.current.seq+1}
+    intentRef.current=next
+    setIntent(next)
+  }
+  const edit = value => {
+    draftRef.current=value
+    clearRead('dirty')
+    setDraft(value); setDirty(true)
+  }
+  const apply = event => {
+    event?.preventDefault()
+    const q=draftRef.current.trim()
+    if(q.length>200) { clearRead('invalid'); return }
+    draftRef.current=q
+    setDraft(q); setDirty(false)
+    change({q,page:1})
   }
 
-  useEffect(() => { load(page, pageSize, tab, q) }, [page, pageSize, tab, refreshKey])
+  const snapshot = view.phase==='ready' && !dirty && isSnapshotLive(view.snapshot) ? view.snapshot : null
+  const data = snapshot?.report
+  const paged = data?.paged
+  const tab = intent.type
+  const activeSum = tab==='AP' ? data?.apSummary : data?.arSummary
 
-  const openPartnerDrill = async (partnerId) => {
+  const openPartnerDrill = async row => {
+    if (!snapshot || !isSnapshotLive(snapshot) || !snapshot.report.paged.items.some(x=>x.partnerId===row.partnerId && x.code===row.code)) return
+    clearDetail()
+    const token=++detailEpoch.current, abort=new AbortController()
+    activeDetail.current={token,abort,list:snapshot,selected:row}
+    setDetailView({phase:'loading',list:snapshot,selected:row})
+    const fresh=()=>detailEpoch.current===token && !abort.signal.aborted && isSnapshotLive(snapshot)
     try {
-      const r = await api.partnerAging(partnerId)
-      setDrill(r.data)
-    } catch (e) { setMsg({ ok: false, text: e.message }) }
+      const partnerDigest=await agingPartnerDigest(snapshot.scope,row)
+      if(!fresh()) return
+      const {data:raw}=await api.agingPartnerView(row.partnerId,snapshot.report.classificationDate,snapshot.scope,partnerDigest,abort.signal)
+      if(!fresh()) return
+      const detail=decodeAgingDetail(raw,snapshot.scope,row,snapshot.report.classificationDate)
+      setDetailView({phase:detail?'ready':'error',list:snapshot,selected:row,detail})
+    } catch {
+      if(fresh()) setDetailView({phase:'error',list:snapshot,selected:row})
+    }
+  }
+  const shownDetail = snapshot && detailView?.list===snapshot && isSnapshotLive(snapshot) ? detailView : null
+  const drill = shownDetail?.phase==='ready' ? shownDetail.detail : null
+  const requireRead = selected => {
+    if (!snapshot || !isSnapshotLive(snapshot) || (selected && activeDetail.current?.selected!==selected))
+      throw new Error('Phiên xem không còn khớp. Hãy đọc lại trước khi xuất.')
+  }
+  const agingConfig = useMemo(() => snapshot ? ({
+    title:'Báo cáo tuổi nợ AR + AP toàn tổ chức (tính lại độc lập, không theo bộ lọc)',
+    fileNameBase:'MiniReconcile-TuoiNo',
+    onExportExcel:() => { requireRead(); return api.exportAgingExcel() },
+    onExportPdf:() => { requireRead(); return api.exportAgingPdf() }
+  }) : null,[snapshot])
+  useVinaPageExport(agingConfig,[agingConfig])
+  const exportDetail = async kind => {
+    const selected=shownDetail?.selected
+    try {
+      if(!selected||!drill) return
+      requireRead(selected)
+      setExportError('')
+      if(kind==='pdf') await api.exportPdf({partnerId:drill.partnerId})
+      else await api.exportAgingExcel()
+    } catch {
+      if(activeDetail.current?.selected===selected) setExportError('Chưa xuất được báo cáo gốc. Kiểm tra lại phiên xem.')
+    }
   }
 
-  const paged = data?.paged || { items: [], page: 1, pageSize: 15, totalCount: 0, totalPages: 1 }
-  const activeSum = tab === 'AP' ? data?.apSummary : data?.arSummary
-  const agingConfig = useMemo(() => ({
-    title: `Báo cáo Tuổi nợ ${tab === 'AP' ? 'Phải trả (AP — 331)' : 'Phải thu (AR — 131)'} & Dự phòng TT48`,
-    fileNameBase: `MiniReconcile-TuoiNo-${tab}`,
-    onExportExcel: () => api.exportAgingExcel(),
-    onExportPdf: () => api.exportAgingPdf()
-  }), [tab])
-  useVinaPageExport(agingConfig, [agingConfig])
+  const status = data ? 'Đã đọc đúng phạm vi được chọn.' : dirty || view.phase==='dirty' ? 'Bộ lọc chưa áp dụng. Nhấn Lọc để đọc dữ liệu mới.' :
+    view.phase==='loading' ? 'Đang đọc dữ liệu…' : view.phase==='error' || view.phase==='invalid' ?
+      'Chưa nhận được dữ liệu khớp yêu cầu. Hãy đọc lại.' : view.phase==='expired' ?
+      'Phiên đọc đã hết hiệu lực. Hãy đọc lại.' : 'Chưa xác minh được phiên xem. Hãy đọc lại khi tổ chức và tài khoản đã sẵn sàng.'
+  const kpis = [
+    ['Phải thu AR (TK 131)',data?.arSummary?.totalBalance,'Quá hạn',data?.arSummary?.overdueTotal,'aging'],
+    ['Phải trả AP (TK 331)',data?.apSummary?.totalBalance,'Quá hạn',data?.apSummary?.overdueTotal,'users'],
+    ['Nợ quá hạn >90 ngày (AR)',data?.arSummary?.over90,'61–90 ngày',data?.arSummary?.b61_90,'dispute'],
+    ['Ước tính dự phòng theo cấu hình',data?.arSummary?.tt48ProvisionTotal,'Không phải xác nhận pháp lý',null,'bar']
+  ]
 
-  return (
-    <>
-      <Flash msg={msg} />
-      <div className="kpi-grid">
-        <div className="kpi">
-          <div className="kpi-top"><span className="kpi-label">Phải thu AR (TK 131)</span><span className="kpi-icon"><Icon name="aging" size={16} /></span></div>
-          <div className="kpi-val" style={{ color: 'var(--brand)' }}>{fmtMoney(data?.arSummary?.totalBalance)}</div>
-          <div className="kpi-sub"><span>Quá hạn: {fmtMoney(data?.arSummary?.overdueTotal)}</span><span className="badge primary">FIFO</span></div>
-        </div>
-        <div className="kpi">
-          <div className="kpi-top"><span className="kpi-label">Phải trả AP (TK 331)</span><span className="kpi-icon"><Icon name="users" size={16} /></span></div>
-          <div className="kpi-val" style={{ color: 'var(--info)' }}>{fmtMoney(data?.apSummary?.totalBalance)}</div>
-          <div className="kpi-sub"><span>Quá hạn: {fmtMoney(data?.apSummary?.overdueTotal)}</span><span className="badge info">NCC / NVC</span></div>
-        </div>
-        <div className="kpi">
-          <div className="kpi-top"><span className="kpi-label">Nợ quá hạn &gt;90 ngày (AR)</span><span className="kpi-icon"><Icon name="dispute" size={16} /></span></div>
-          <div className="kpi-val" style={{ color: 'var(--err)' }}>{fmtMoney(data?.arSummary?.over90)}</div>
-          <div className="kpi-sub"><span>61–90N: {fmtMoney(data?.arSummary?.b61_90)}</span><span className="badge danger">Rủi ro cao</span></div>
-        </div>
-        <div className="kpi">
-          <div className="kpi-top"><span className="kpi-label">Dự phòng TT48/2019 (TK 2293)</span><span className="kpi-icon"><Icon name="bar" size={16} /></span></div>
-          <div className="kpi-val" style={{ color: 'var(--warn)' }}>{fmtMoney(data?.arSummary?.tt48ProvisionTotal)}</div>
-          <div className="kpi-sub"><span>0% / 30% / 50% / 70% / 100%</span><span className="delta-warn">TT48/2019</span></div>
-        </div>
+  return <section className="aging-read-workspace" aria-labelledby="aging-read-title">
+    <header className="aging-read-header">
+      <div><span className="aging-read-kicker">MINI RECONCILE · XEM</span>
+        <h1 id="aging-read-title">Tuổi nợ và chứng từ đối tác</h1>
+        <p>Ngày phân nhóm tuổi nợ: <strong>{prettyDate(data?.classificationDate)}</strong> · Không phải số dư khóa sổ đã kiểm toán.</p>
       </div>
-
-      <div className="charts-grid">
-        <div className="card">
-          <div className="card-header">
-            <div>
-              <h2 className="card-title">Phân bổ Tuổi nợ {tab === 'AR' ? 'Phải thu (AR — 131)' : 'Phải trả (AP — 331)'}</h2>
-              <div className="muted">Tính đến ngày {fmtDate(data?.asOf)} · 5 bậc (Trong hạn, 0–30, 31–60, 61–90, &gt;90 ngày)</div>
-            </div>
-          </div>
-          {activeSum && <AgingBars a={activeSum} />}
-        </div>
-
-        <div className="card">
-          <div className="card-header">
-            <h2 className="card-title">Ước tính Trích lập Dự phòng Nợ khó đòi (TT 48/2019/TT-BTC)</h2>
-          </div>
-          <div className="table-wrap">
-            <table>
-              <thead><tr><th>Mốc quá hạn TT48</th><th className="right">Tỷ lệ</th><th className="right">Giá trị nợ</th><th className="right">Trích lập (2293)</th></tr></thead>
-              <tbody>
-                {(data?.tt48Tiers || []).map(t => (
-                  <tr key={t.tierCode}>
-                    <td style={{ fontWeight: 600 }}>{t.label}</td>
-                    <td className="right tnum"><Badge text={`${t.ratePct}%`} css={t.ratePct === 0 ? 'success' : t.ratePct >= 70 ? 'danger' : 'warning'} /></td>
-                    <td className="right tnum">{fmtMoney(t.exposureAmount)}</td>
-                    <td className="right tnum" style={{ fontWeight: 700, color: t.provisionAmount > 0 ? 'var(--err)' : 'var(--muted)' }}>{fmtMoney(t.provisionAmount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+      <div className="aging-read-status" role="status" aria-live="polite">{status}</div>
+    </header>
+    <div className="aging-read-controls">
+      <div className="aging-read-tabs" aria-label="Hướng công nợ">
+        <button type="button" aria-pressed={tab==='AR'} onClick={()=>{if(tab!=='AR')change({type:'AR',page:1})}}>Phải thu AR (131)</button>
+        <button type="button" aria-pressed={tab==='AP'} onClick={()=>{if(tab!=='AP')change({type:'AP',page:1})}}>Phải trả AP (331)</button>
       </div>
-
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <h1 className="card-title">Bảng Chi tiết Tuổi nợ AR / AP &amp; Drill-down từng Đối tác</h1>
-            <div className="muted">Nhấn vào bất kỳ đối tác để mở sổ chứng từ quá hạn &amp; dự phòng chi tiết từng hóa đơn</div>
-          </div>
-        </div>
-
-        <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
-          <div className="tabs" style={{ marginBottom: 0 }}>
-            <button type="button" className={`tab-btn ${tab === 'AR' ? 'active' : ''}`} onClick={() => { setTab('AR'); setPage(1) }}>Công nợ Phải thu (AR — 131)</button>
-            <button type="button" className={`tab-btn ${tab === 'AP' ? 'active' : ''}`} onClick={() => { setTab('AP'); setPage(1) }}>Công nợ Phải trả (AP — 331)</button>
-          </div>
-          <div className="row">
-            <input style={{ width: 230 }} placeholder="Tìm mã hoặc tên đối tác..." value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && (setPage(1), load(1, pageSize, tab, q))} />
-            <button type="button" className="btn ghost sm" onClick={() => { setPage(1); load(1, pageSize, tab, q) }}><Icon name="search" size={14} /> Lọc</button>
-          </div>
-        </div>
-
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Mã ĐT</th><th>Tên đối tác</th><th>Phân loại</th>
-                <th className="right">Tổng số dư</th><th className="right">Trong hạn</th>
-                <th className="right">0–30N</th><th className="right">31–60N</th>
-                <th className="right">61–90N</th><th className="right">&gt;90N</th>
-                {tab === 'AR' && <th className="right">TT48 (2293)</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {paged.items.map(r => (
-                <tr key={r.partnerId} className="clickable" onClick={() => openPartnerDrill(r.partnerId)}>
-                  <td className="mono" style={{ fontWeight: 700, color: 'var(--brand)' }}>{r.code}</td>
-                  <td className="cell-ellipsis" style={{ fontWeight: 600 }}>{r.name}</td>
-                  <td><Badge text={r.partnerType} css="secondary" /></td>
-                  <td className="right tnum" style={{ fontWeight: 700 }}>{fmtMoney(r.totalBalance)}</td>
-                  <td className="right tnum">{fmtMoney(r.current)}</td>
-                  <td className="right tnum">{fmtMoney(r.b0_30)}</td>
-                  <td className="right tnum" style={{ color: r.b31_60 > 0 ? 'var(--warn)' : undefined }}>{fmtMoney(r.b31_60)}</td>
-                  <td className="right tnum" style={{ color: r.b61_90 > 0 ? 'var(--warn)' : undefined }}>{fmtMoney(r.b61_90)}</td>
-                  <td className="right tnum" style={{ color: r.over90 > 0 ? 'var(--err)' : undefined, fontWeight: r.over90 > 0 ? 700 : 400 }}>{fmtMoney(r.over90)}</td>
-                  {tab === 'AR' && <td className="right tnum" style={{ fontWeight: 700, color: r.tt48Provision > 0 ? 'var(--err)' : 'var(--muted)' }}>{fmtMoney(r.tt48Provision)}</td>}
-                </tr>
-              ))}
-              {paged.items.length === 0 && <tr><td colSpan={tab === 'AR' ? 10 : 9} className="muted center" style={{ padding: 24 }}>Không có dữ liệu công nợ phù hợp.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-        <Pager page={paged.page} pageSize={pageSize} totalCount={paged.totalCount} totalPages={paged.totalPages}
-          onPage={setPage} onPageSize={ps => { setPageSize(ps); setPage(1) }} />
+      <form className="aging-read-filter" onSubmit={apply}>
+        <label><span>Tìm mã hoặc tên đối tác</span><input value={draft} maxLength={200} onChange={e=>edit(e.target.value)} /></label>
+        <button type="submit" className="btn">Lọc / Đọc lại</button>
+      </form>
+    </div>
+    <p className="aging-read-scope">Tổng quan và phân nhóm dự phòng của toàn tổ chức; bộ lọc chỉ áp dụng cho danh sách đối tác bên dưới.</p>
+    <div className="aging-read-kpis">
+      {kpis.map(([label,value,sub,subValue,icon])=><div className="aging-read-kpi" key={label}>
+        <div><span>{label}</span><Icon name={icon} size={16} /></div><strong>{shownMoney(value)}</strong>
+        <small>{sub}{subValue!=null ? ': '+fmtMoney(subValue) : sub!=='Không phải xác nhận pháp lý' ? ': —' : ''}</small>
+      </div>)}
+    </div>
+    <div className="aging-read-charts">
+      <div className="aging-read-panel"><h2>Phân bổ tuổi nợ {tab}</h2>{activeSum ? <AgingBars a={activeSum} /> : <p className="muted">Chưa có kết quả được xác minh.</p>}</div>
+      <div className="aging-read-panel"><h2>Ước tính dự phòng theo cấu hình (TT48)</h2>
+        <div className="table-wrap"><table data-no-row-detail="true">
+          <thead><tr><th>Mốc theo cấu hình</th><th className="right">Tỷ lệ</th><th className="right">Giá trị</th><th className="right">Dự phòng</th></tr></thead>
+          <tbody>{data?.tt48Tiers.map(t=><tr key={t.tierCode}><td>{t.label}</td><td className="right tnum">{t.ratePct}%</td><td className="right tnum">{fmtMoney(t.exposureAmount)}</td><td className="right tnum">{fmtMoney(t.provisionAmount)}</td></tr>)}
+          {!data&&<tr><td colSpan={4}>Chưa có kết quả.</td></tr>}</tbody>
+        </table></div>
+        <p className="muted">Tỷ lệ theo công thức hiện có, chưa xác minh quy định hiện hành. Không phải khoản trích lập được duyệt.</p>
       </div>
-
-      {drill && (
-        <Drawer
-          title={`Chi tiết Tuổi nợ: ${drill.name}`}
-          subtitle={`Mã ${drill.code} · Phân loại: ${drill.partnerType} · Hướng: ${drill.direction}`}
-          badge={<Badge text={drill.tt48ProvisionTotal > 0 ? `Dự phòng ${fmtMoney(drill.tt48ProvisionTotal)}` : 'An toàn'} css={drill.tt48ProvisionTotal > 0 ? 'warning' : 'success'} />}
-          onClose={() => setDrill(null)}
-          footer={
-            <>
-              <div className="row">
-                <button type="button" className="btn ghost sm" onClick={() => api.exportPdf({ partnerId: drill.partnerId })}><Icon name="printer" size={14} /> In Biên bản Đối tác (PDF)</button>
-                <button type="button" className="btn ghost sm" onClick={() => api.exportAgingExcel()}><Icon name="file" size={14} /> Xuất Excel</button>
-              </div>
-              <button type="button" className="btn sm" onClick={() => setDrill(null)}>Đóng</button>
-            </>
-          }
-        >
-          <div className="dl">
-            <div className="dl-item"><span className="k">Phải thu AR mở</span><span className="v tnum" style={{ color: 'var(--brand)' }}>{fmtMoney(drill.arBalance)}</span></div>
-            <div className="dl-item"><span className="k">Phải trả AP mở</span><span className="v tnum" style={{ color: 'var(--info)' }}>{fmtMoney(drill.apBalance)}</span></div>
-            <div className="dl-item"><span className="k">Dự phòng TT48 (2293)</span><span className="v tnum" style={{ color: 'var(--err)' }}>{fmtMoney(drill.tt48ProvisionTotal)}</span></div>
-          </div>
-
-          <div className="section-h"><span>Chứng từ Phải thu AR chưa tất toán ({drill.arOpenItems.length})</span></div>
-          <div className="table-wrap" style={{ marginBottom: 14 }}>
-            <table>
-              <thead><tr><th>Chứng từ</th><th>Ngày CT</th><th>Hạn TT</th><th className="right">Còn lại</th><th className="right">Quá hạn</th><th className="right">TT48</th></tr></thead>
-              <tbody>
-                {drill.arOpenItems.map((it, idx) => (
-                  <tr key={idx}>
-                    <td className="mono" style={{ fontWeight: 600 }}>{it.docNo}</td>
-                    <td>{fmtDate(it.entryDate)}</td>
-                    <td>{fmtDate(it.dueDate)}</td>
-                    <td className="right tnum" style={{ fontWeight: 700 }}>{fmtMoney(it.remainingAmount)}</td>
-                    <td className="right tnum"><Badge text={it.daysOverdue > 0 ? `${it.daysOverdue}N` : 'Trong hạn'} css={it.daysOverdue > 90 ? 'danger' : it.daysOverdue > 0 ? 'warning' : 'success'} /></td>
-                    <td className="right tnum">{it.tt48RatePct}% ({fmtMoney(it.tt48Provision)})</td>
-                  </tr>
-                ))}
-                {drill.arOpenItems.length === 0 && <tr><td colSpan={6} className="muted center" style={{ padding: 16 }}>Không còn dư nợ AR mở.</td></tr>}
-              </tbody>
-            </table>
-          </div>
-
-          {drill.apOpenItems.length > 0 && (
-            <>
-              <div className="section-h"><span>Chứng từ Phải trả AP chưa tất toán ({drill.apOpenItems.length})</span></div>
-              <div className="table-wrap">
-                <table>
-                  <thead><tr><th>Chứng từ</th><th>Ngày CT</th><th>Hạn TT</th><th className="right">Còn lại</th><th className="right">Nhóm tuổi nợ</th></tr></thead>
-                  <tbody>
-                    {drill.apOpenItems.map((it, idx) => (
-                      <tr key={idx}>
-                        <td className="mono" style={{ fontWeight: 600 }}>{it.docNo}</td>
-                        <td>{fmtDate(it.entryDate)}</td>
-                        <td>{fmtDate(it.dueDate)}</td>
-                        <td className="right tnum" style={{ fontWeight: 700 }}>{fmtMoney(it.remainingAmount)}</td>
-                        <td className="right">{it.bucket} ({it.daysOverdue}N)</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </Drawer>
-      )}
-    </>
-  )
+    </div>
+    <div className="aging-read-panel aging-read-list">
+      <div className="aging-read-list-head"><div><h2>Đối tác · {tab}</h2>
+        <p>{data ? (intent.q ? 'Bộ lọc: '+intent.q : 'Không lọc tên hoặc mã') : 'Chỉ hiển thị kết quả đã xác minh.'}</p>
+      </div><span>{paged ? paged.totalCount+' đối tác' : '—'}</span></div>
+      <div className="table-wrap"><table data-no-row-detail="true">
+        <thead><tr><th>Mã ĐT</th><th>Tên đối tác</th><th>Phân loại</th><th className="right">Tổng số dư</th><th className="right">Trong hạn</th>
+          <th className="right">0–30N</th><th className="right">31–60N</th><th className="right">61–90N</th><th className="right">&gt;90N</th>
+          {tab==='AR'&&<th className="right">Ước tính dự phòng</th>}</tr></thead>
+        <tbody>{paged?.items.map(r=><tr key={r.partnerId}><td><button type="button" className="aging-read-code" onClick={()=>openPartnerDrill(r)} aria-label={'Xem đối tác '+r.code}>{r.code}</button></td>
+          <td>{r.name}</td><td><Badge text={r.partnerType} css="secondary" /></td>
+          {[r.totalBalance,r.current,r.b0_30,r.b31_60,r.b61_90,r.over90].map((v,i)=><td className="right tnum" key={i}>{fmtMoney(v)}</td>)}
+          {tab==='AR'&&<td className="right tnum">{fmtMoney(r.tt48Provision)}</td>}</tr>)}
+          {(!paged||paged.items.length===0)&&<tr><td colSpan={tab==='AR'?10:9} className="aging-read-empty">{paged?'Không có đối tác khớp bộ lọc.':status}</td></tr>}</tbody>
+      </table></div>
+      {paged&&<Pager page={paged.page} pageSize={paged.pageSize} totalCount={paged.totalCount} totalPages={paged.totalPages}
+        onPage={page=>change({page})} onPageSize={pageSize=>change({pageSize,page:1})}/>}
+      <p className="muted">Xuất báo cáo tuổi nợ gốc tính lại toàn tổ chức, gồm AR và AP; không phải tệp của bộ lọc hoặc phiên đọc này.</p>
+    </div>
+    {shownDetail&&<Drawer title={drill?'Chi tiết tuổi nợ: '+drill.name:'Đối tác '+shownDetail.selected.code}
+      subtitle={'Mã '+shownDetail.selected.code+' · Ngày phân nhóm '+prettyDate(data.classificationDate)+(drill?' · Hướng gốc '+drill.direction:'')}
+      badge={drill?<Badge text={'Ước tính dự phòng '+fmtMoney(drill.tt48ProvisionTotal)} css={drill.tt48ProvisionTotal>0?'warning':'secondary'}/>:null}
+      onClose={clearDetail} footer={<><div className="row">{drill&&<>
+        <button type="button" className="btn ghost sm" onClick={()=>exportDetail('pdf')}>In biên bản đối tác (PDF, tính lại)</button>
+        <button type="button" className="btn ghost sm" onClick={()=>exportDetail('xlsx')}>Xuất Excel AR + AP toàn tổ chức</button>
+      </>}</div><button type="button" className="btn sm" onClick={clearDetail}>Đóng</button></>}>
+      {!drill?<p role="status" aria-live="polite">{shownDetail.phase==='loading'?'Đang đọc đúng đối tác…':'Không xác minh được chi tiết đối tác. Đóng và chọn lại từ danh sách.'}</p>:<>
+        {exportError&&<p role="alert">{exportError}</p>}
+        <div className="aging-read-detail-totals">
+          <div><span>AR mở</span><strong>{fmtMoney(drill.arBalance)}</strong></div>
+          <div><span>AP mở</span><strong>{fmtMoney(drill.apBalance)}</strong></div>
+          <div><span>Ước tính dự phòng</span><strong>{fmtMoney(drill.tt48ProvisionTotal)}</strong></div>
+        </div>
+        <p className="muted">Số dư đầu kỳ có thể dùng mốc quy ước. Nếu chưa có hạn thanh toán, không coi số ngày theo công thức là hạn thực tế.</p>
+        {[['AR',drill.arOpenItems],['AP',drill.apOpenItems]].map(([direction,items])=><section key={direction} className="aging-read-detail-items">
+          <h3>Chứng từ {direction} chưa tất toán ({items.length})</h3>
+          <div className="table-wrap"><table data-no-row-detail="true"><thead><tr><th>Chứng từ</th><th>Ngày CT</th><th>Hạn TT</th><th className="right">Còn lại</th><th>Nhóm tuổi nợ</th>{direction==='AR'&&<th className="right">Ước tính theo cấu hình</th>}</tr></thead>
+            <tbody>{items.map((it,i)=><tr key={i}><td>{it.docNo}</td><td>{fmtDate(it.entryDate)}</td><td>{it.dueDate?fmtDate(it.dueDate):'Chưa rõ hạn'}</td><td className="right tnum">{fmtMoney(it.remainingAmount)}</td>
+              <td>{it.dueDate?it.bucket+' ('+it.daysOverdue+'N)':'Mốc theo cấu hình'}</td>
+              {direction==='AR'&&<td className="right tnum">{it.tt48RatePct}% ({fmtMoney(it.tt48Provision)})</td>}</tr>)}
+              {!items.length&&<tr><td colSpan={direction==='AR'?6:5}>Không có chứng từ {direction} mở trong kết quả.</td></tr>}</tbody></table></div>
+        </section>)}
+      </>}
+    </Drawer>}
+  </section>
 }

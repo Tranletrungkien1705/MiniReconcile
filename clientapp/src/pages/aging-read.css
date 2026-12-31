@@ -1,0 +1,45 @@
+.aging-read-workspace{min-width:0;max-width:100%;color:#243751;background:#f7f9fc;border:1px solid #bdcadd;border-radius:14px;overflow:hidden}
+.aging-read-workspace .aging-read-header{display:flex;gap:16px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;padding:21px 24px;background:#243853;color:#edf3fa}
+.aging-read-workspace .aging-read-header h1{font-weight:750;font-size:clamp(22px,3vw,28px);line-height:1.3;margin:2px 0 6px;color:inherit}
+.aging-read-workspace .aging-read-kicker{font-weight:700;letter-spacing:.1em;font-size:11px}
+.aging-read-workspace .aging-read-header p{margin:0;overflow-wrap:anywhere}
+.aging-read-workspace .aging-read-status{max-width:42ch;padding:10px 13px;border:1px solid #8da6c4;border-radius:8px;color:#f1f5fa;font-size:13px;min-height:48px}
+.aging-read-workspace .aging-read-controls{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-end;padding:16px 20px;background:white;border-bottom:1px solid #bdcadd}
+.aging-read-workspace .aging-read-tabs{display:flex;gap:6px;min-width:0;flex-wrap:wrap}
+.aging-read-workspace .aging-read-tabs button,.aging-read-workspace .aging-read-code{min-width:44px;min-height:48px;padding:8px 12px;border:1px solid #a4b4cb;border-radius:8px;background:#fff;color:#29486e;font:inherit;font-weight:600;cursor:pointer;text-align:left;transition:background .14s,color .14s;white-space:normal}
+.aging-read-workspace .aging-read-tabs button[aria-pressed="true"]{background:#2c4b74;color:white;border-color:#2c4b74}
+.aging-read-workspace .aging-read-code:hover{background:#e7eef8}
+.aging-read-workspace .aging-read-filter{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;min-width:0;flex:1 1 310px;max-width:420px}
+.aging-read-workspace .aging-read-filter label{display:grid;gap:4px;min-width:0;flex:1;max-width:100%;font-size:12px;font-weight:650;color:#29496e}
+.aging-read-workspace .aging-read-filter input{width:100%;min-width:44px;min-height:48px;box-sizing:border-box}
+.aging-read-workspace .aging-read-filter button,.aging-read-workspace .pager :is(button,select),.aging-read-workspace .drawer-panel button{min-height:48px;min-width:44px}
+.aging-read-workspace :is(button,input,select):focus-visible{outline:3px solid #2b69ad;outline-offset:2px}
+.aging-read-workspace .aging-read-scope{margin:12px 20px 5px;color:#475c77;font-size:13px}
+.aging-read-workspace .aging-read-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin:0 20px 16px;border:1px solid #bdcadd;border-radius:10px;overflow:hidden;background:#bdcadd}
+.aging-read-workspace .aging-read-kpi{display:grid;gap:6px;padding:14px;min-width:0;background:#fff}
+.aging-read-workspace .aging-read-kpi div{display:flex;justify-content:space-between;gap:5px;align-items:start;color:#3b5577;font-weight:600}
+.aging-read-workspace .aging-read-kpi strong{font-size:clamp(18px,2vw,23px);font-variant-numeric:tabular-nums;color:#243853;overflow-wrap:anywhere}
+.aging-read-workspace .aging-read-kpi small{color:#4a607b;overflow-wrap:anywhere}
+.aging-read-workspace .aging-read-charts{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:14px;margin:0 20px 16px}
+.aging-read-workspace .aging-read-panel{background:white;border:1px solid #bdcadd;border-radius:10px;min-width:0;padding:16px}
+.aging-read-workspace .aging-read-panel h2,.aging-read-workspace .aging-read-detail-items h3{color:#29496e;font-weight:700;font-size:16px;margin:0 0 12px}
+.aging-read-workspace .aging-read-panel .bar-row{min-width:0}
+.aging-read-workspace .aging-read-panel .bar-lbl,.aging-read-workspace .aging-read-panel .bar-val{min-width:0;overflow-wrap:anywhere}
+.aging-read-workspace .aging-read-list{margin:0 20px 20px}
+.aging-read-workspace .aging-read-list-head{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:start;margin-bottom:12px}
+.aging-read-workspace .aging-read-list-head h2{margin:0 0 5px}
+.aging-read-workspace .aging-read-list-head p{margin:0;color:#475c77;overflow-wrap:anywhere}
+.aging-read-workspace .aging-read-list-head span{font-weight:700;color:#29496e}
+.aging-read-workspace .aging-read-empty{text-align:center;white-space:normal;padding:20px;color:#475c77}
+.aging-read-workspace .table-wrap{min-width:0;max-width:100%;overflow:auto}
+.aging-read-workspace .drawer-panel{animation:aging-read-fade .14s ease-out;width:min(740px,100vw);max-width:100vw}
+@keyframes aging-read-fade{from{opacity:.4}to{opacity:1}}
+.aging-read-workspace .drawer-head,.aging-read-workspace .drawer-foot{flex-wrap:wrap;gap:8px}
+.aging-read-workspace .drawer-head>div,.aging-read-workspace .drawer-foot>.row{min-width:0;max-width:100%}
+.aging-read-workspace .drawer-foot button{white-space:normal}
+.aging-read-workspace .aging-read-detail-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.aging-read-workspace .aging-read-detail-totals div{display:grid;gap:5px;padding:10px;border:1px solid #bdcadd;border-radius:8px;color:#29496e;overflow-wrap:anywhere}
+.aging-read-workspace .aging-read-detail-items{margin:16px 0}
+@media(max-width:1000px){.aging-read-workspace .aging-read-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.aging-read-workspace .aging-read-charts{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.aging-read-workspace .aging-read-header,.aging-read-workspace .aging-read-controls{padding:14px}.aging-read-workspace .aging-read-scope{margin-inline:12px}.aging-read-workspace .aging-read-charts,.aging-read-workspace .aging-read-kpis,.aging-read-workspace .aging-read-list{margin-inline:12px}.aging-read-workspace .aging-read-tabs{width:100%}.aging-read-workspace .aging-read-tabs button{flex:1}.aging-read-workspace .aging-read-filter{max-width:100%;flex:1 1 100%}.aging-read-workspace .aging-read-filter label{flex-basis:100%}.aging-read-workspace .aging-read-detail-totals{grid-template-columns:minmax(0,1fr)}.aging-read-workspace .aging-read-panel{padding:12px}.aging-read-workspace .drawer-foot button{width:100%}}
+@media(prefers-reduced-motion:reduce){.aging-read-workspace .drawer-panel{animation:none}.aging-read-workspace .aging-read-tabs button,.aging-read-workspace .aging-read-code{transition:none}}

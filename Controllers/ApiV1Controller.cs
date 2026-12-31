@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using MiniReconcile.Data;
 using MiniReconcile.Models;
 using MiniReconcile.Services;
@@ -253,14 +254,59 @@ public class ApiV1Controller : ControllerBase
     }
 
     // ── AR/AP Aging & TT48/2019 ─────────────────────────────────────────────
+    private static string AgingDigest(string value) => Convert.ToHexString(
+        System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
+
+    private bool IsAgingView(bool opted) => opted || (ControllerContext.HttpContext is not null &&
+        Request.Query.TryGetValue("agingView", out var mode) && (mode.Count != 1 || mode[0] != "false"));
+
+    // Scope equality is not a new grant: the pre-existing authenticated endpoint and tenant resolver remain authoritative.
+    private async Task<(Guid OrgId, string ActorDigest)?> AgingViewScopeAsync()
+    {
+        Response.Headers["Cache-Control"] = "private, no-store";
+        if (!Request.Query.TryGetValue("agingView", out var flag) || flag.Count != 1 || flag[0] != "true" ||
+            User.Identity?.IsAuthenticated != true ||
+            (HttpContext.Items.TryGetValue("vc_session_revoked", out var revoked) && revoked is true) ||
+            tenant.OrgId == Guid.Empty) return null;
+        var ids = User.Claims.Where(x => x.Type == System.Security.Claims.ClaimTypes.NameIdentifier || x.Type == "sub")
+            .Select(x => x.Value).Distinct(StringComparer.Ordinal).ToArray();
+        if (ids.Length != 1 || string.IsNullOrWhiteSpace(ids[0]) || ids[0] != ids[0].Trim() || ids[0].Length > 256)
+            return null;
+        var org = tenant.OrgId.ToString("D");
+        var actor = AgingDigest($"MiniReconcile.AgingView.v1\n{org}\n{ids[0]}");
+        if (!Request.Headers.TryGetValue("X-Reconcile-Aging-Org", out var expectedOrg) ||
+            expectedOrg.Count != 1 || expectedOrg[0] != org ||
+            !Request.Headers.TryGetValue("X-Reconcile-Aging-Actor", out var expectedActor) ||
+            expectedActor.Count != 1 || expectedActor[0] != actor) return null;
+        var db = HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+        if (db.AgingReadScopeOrgId != tenant.OrgId || !await db.Orgs.AsNoTracking().AnyAsync(o => o.Id == tenant.OrgId && o.IsActive, HttpContext.RequestAborted))
+            return null;
+        return (tenant.OrgId, actor);
+    }
+
     [HttpGet("aging")]
     public async Task<IActionResult> Aging(
         [FromQuery] string? type = null,
         [FromQuery] string? q = null,
         [FromQuery] DateTime? asOf = null,
         [FromQuery] int? page = null,
-        [FromQuery] int? pageSize = null)
+        [FromQuery] int? pageSize = null,
+        [FromQuery] bool agingView = false)
     {
+        var opted = IsAgingView(agingView);
+        (Guid OrgId, string ActorDigest)? scope = null;
+        if (opted)
+        {
+            scope = await AgingViewScopeAsync();
+            if (scope is null) return Conflict(new { error = "aging-scope-unverified" });
+            if ((type is not ("AR" or "AP")) || q is { Length: > 200 } || (q is not null && q != q.Trim()) ||
+                page is not > 0 || pageSize is not (15 or 25 or 50) || asOf is not null)
+                return BadRequest(new { error = "aging-input-invalid" });
+            if (Request.Query.Any(x => x.Value.Count != 1) ||
+                Request.Query.Keys.Any(k => k is not ("agingView" or "type" or "q" or "page" or "pageSize")))
+                return BadRequest(new { error = "aging-input-invalid" });
+        }
+
         var report = await svc.GetAgingReportAsync(asOf);
         var isAp = string.Equals(type, "AP", StringComparison.OrdinalIgnoreCase);
         var activeRows = (isAp ? report.ApRows : report.ArRows)
@@ -269,21 +315,59 @@ public class ApiV1Controller : ControllerBase
                 || r.Code.Contains(q, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
-        return Ok(new
+        var payload = new
         {
             asOf = report.AsOf,
             arSummary = report.ArSummary,
             apSummary = report.ApSummary,
             tt48Tiers = report.Tt48Tiers,
             paged = ReconService.Paginate(activeRows, page ?? 1, pageSize ?? 15)
+        };
+        if (!opted) return Ok(payload);
+        return Ok(new
+        {
+            view = new { kind = "aging-list-v1", orgId = scope!.Value.OrgId, actorDigest = scope.Value.ActorDigest,
+                type, q = q ?? "", requestedPage = page, pageSize,
+                classificationDate = report.AsOf.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) },
+            report = payload
         });
     }
 
     [HttpGet("aging/partners/{partnerId:int}")]
-    public async Task<IActionResult> PartnerAgingDetail(int partnerId, [FromQuery] DateTime? asOf = null)
+    public async Task<IActionResult> PartnerAgingDetail(int partnerId, [FromQuery] DateTime? asOf = null, [FromQuery] bool agingView = false)
     {
-        var detail = await svc.GetPartnerAgingDetailAsync(partnerId, asOf);
-        return detail == null ? NotFound(new { error = "Không tìm thấy đối tác." }) : Ok(detail);
+        var opted = IsAgingView(agingView);
+        if (!opted)
+        {
+            var legacy = await svc.GetPartnerAgingDetailAsync(partnerId, asOf);
+            return legacy == null ? NotFound(new { error = "Không tìm thấy đối tác." }) : Ok(legacy);
+        }
+
+        var scope = await AgingViewScopeAsync();
+        if (scope is null) return Conflict(new { error = "aging-scope-unverified" });
+        if (partnerId <= 0 || asOf is not DateTime day || day != day.Date || day < DateTime.Today.AddDays(-1) || day > DateTime.Today ||
+            Request.Query.Any(x => x.Value.Count != 1) || Request.Query.Keys.Any(k => k is not ("agingView" or "asOf")) ||
+            !Request.Query.TryGetValue("asOf", out var rawDay) ||
+            rawDay[0] != day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ||
+            !Request.Headers.TryGetValue("X-Reconcile-Aging-Partner", out var expectedPartner) || expectedPartner.Count != 1)
+            return BadRequest(new { error = "aging-input-invalid" });
+
+        var detail = await svc.GetPartnerAgingDetailAsync(partnerId, day);
+        if (detail is null || detail.PartnerId != partnerId || string.IsNullOrWhiteSpace(detail.Code) ||
+            expectedPartner[0] != AgingDigest($"MiniReconcile.AgingPartner.v1\n{scope.Value.OrgId:D}\n{partnerId.ToString(System.Globalization.CultureInfo.InvariantCulture)}\n{detail.Code}"))
+            return Conflict(new { error = "aging-partner-unverified" });
+
+        // Only fields already rendered in the aging drawer; no ledger note or hidden customer fields.
+        static object Visible(AgingOpenItemDto x) => new { x.DocNo, x.EntryDate, x.DueDate, x.RemainingAmount,
+            x.DaysOverdue, x.Bucket, x.Tt48RatePct, x.Tt48Provision };
+        return Ok(new
+        {
+            view = new { kind = "aging-detail-v1", orgId = scope.Value.OrgId, actorDigest = scope.Value.ActorDigest,
+                partnerId, classificationDate = day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) },
+            detail = new { detail.PartnerId, detail.Code, detail.Name, detail.PartnerType, detail.Direction,
+                detail.ArBalance, detail.ApBalance, detail.Tt48ProvisionTotal,
+                arOpenItems = detail.ArOpenItems.Select(Visible), apOpenItems = detail.ApOpenItems.Select(Visible) }
+        });
     }
 
     // ── 3-Way Auto-Matching Workbench & Rules ───────────────────────────────

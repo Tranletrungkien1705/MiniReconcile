@@ -82,6 +82,15 @@ export const api = {
   // AR/AP Aging & TT48/2019
   aging: (p) => req(`/aging${qs(p)}`),
   partnerAging: (id) => req(`/aging/partners/${id}`),
+  agingView: (p, scope, signal) => req('/aging' + qs({ ...p, agingView: true }), {
+    cache: 'no-store', redirect: 'error', _vcRefreshRetried: true, signal,
+    headers: { 'X-Reconcile-Aging-Org': scope.orgId, 'X-Reconcile-Aging-Actor': scope.actorDigest }
+  }),
+  agingPartnerView: (partnerId, date, scope, partnerDigest, signal) => req('/aging/partners/' + partnerId + qs({ asOf: date, agingView: true }), {
+    cache: 'no-store', redirect: 'error', _vcRefreshRetried: true, signal,
+    headers: { 'X-Reconcile-Aging-Org': scope.orgId, 'X-Reconcile-Aging-Actor': scope.actorDigest,
+      'X-Reconcile-Aging-Partner': partnerDigest }
+  }),
 
   // 3-Way Auto-Matching Workbench & Rules
   threeWay: () => req('/three-way'),

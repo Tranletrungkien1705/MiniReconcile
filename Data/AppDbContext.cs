@@ -6,6 +6,7 @@ namespace MiniReconcile.Data;
 public class AppDbContext : DbContext
 {
     private readonly Guid _orgId;
+    internal Guid AgingReadScopeOrgId => _orgId;
     private readonly ITenantContext _tenant;
     public AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext tenant) : base(options) => (_orgId, _tenant) = (tenant.OrgId, tenant);
 
