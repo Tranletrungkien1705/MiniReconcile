@@ -5,6 +5,7 @@ import { AgingBars, Badge, Drawer, Icon, Pager } from '../components/Ui'
 import { useVinaPageExport } from '../vinacore-ui/components/VinaPageExportContext'
 import { agingIdentity, agingScope, agingPartnerDigest, rawAgingOwner, sameAgingOwner, agingAlive,
   AGING_VIEW_TTL, decodeAgingList, decodeAgingDetail } from './agingReadIntent.mjs'
+import ReconcilePending from '../components/ReconcilePending.jsx'
 import './aging-read.css'
 
 const initial = { type:'AR', q:'', page:1, pageSize:15, seq:0 }
@@ -210,7 +211,7 @@ export function AgingPage({ refreshKey, orgId, session }) {
         <h1 id="aging-read-title">Tuổi nợ và chứng từ đối tác</h1>
         <p>Ngày phân nhóm tuổi nợ: <strong>{prettyDate(data?.classificationDate)}</strong> · Không phải số dư khóa sổ đã kiểm toán.</p>
       </div>
-      <div className="aging-read-status" role="status" aria-live="polite">{status}</div>
+      <div className="aging-read-status" role="status" aria-live="polite">{!dirty && !data && view.phase === 'loading' ? <ReconcilePending label={status} scene="list" announce={false} /> : status}</div>
     </header>
     <div className="aging-read-controls">
       <div className="aging-read-tabs" aria-label="Hướng công nợ">
@@ -265,7 +266,7 @@ export function AgingPage({ refreshKey, orgId, session }) {
         <button type="button" className="btn ghost sm" onClick={()=>exportDetail('pdf')}>In biên bản đối tác (PDF, tính lại)</button>
         <button type="button" className="btn ghost sm" onClick={()=>exportDetail('xlsx')}>Xuất Excel AR + AP toàn tổ chức</button>
       </>}</div><button type="button" className="btn sm" onClick={clearDetail}>Đóng</button></>}>
-      {!drill?<p role="status" aria-live="polite">{shownDetail.phase==='loading'?'Đang đọc đúng đối tác…':'Không xác minh được chi tiết đối tác. Đóng và chọn lại từ danh sách.'}</p>:<>
+      {!drill?(shownDetail.phase==='loading'?<ReconcilePending label={'Đang đọc đúng đối tác…'} scene="detail" />:<p role="status" aria-live="polite">{'Không xác minh được chi tiết đối tác. Đóng và chọn lại từ danh sách.'}</p>):<>
         {exportError&&<p role="alert">{exportError}</p>}
         <div className="aging-read-detail-totals">
           <div><span>AR mở</span><strong>{fmtMoney(drill.arBalance)}</strong></div>

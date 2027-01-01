@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Routes, Route, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from './api'
 import { Flash, Icon, Modal } from './components/Ui'
+import ReconcilePending from './components/ReconcilePending.jsx'
 import { VinaNotifBell, VinaRowDetailHost, VinaLanguageSwitcher, VinaSkyTopbar } from './vinacore-ui/index.js'
 import { VinaCopilotDrawer } from './vinacore-ui/components/VinaCopilotDrawer'
 import { VinaConsentCheckbox, submitVinaConsent, validateVinaConsentState } from './vinacore-ui/components/VinaConsentCheckbox'
@@ -166,7 +167,7 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
   const ssoPortalUrl = session?.ssoPortalUrl || 'https://minisso-pw2f.onrender.com/portal'
 
   return (
-    <div className="vsky-shell">
+    <div className={'vsky-shell' + (['/aging','/Aging'].includes(loc.pathname) ? ' reconcile-aging-shell' : '')}>
       <VinaRowDetailHost />
       <VinaSkyTopbar
         brandName="MiniReconcile"
@@ -195,7 +196,7 @@ function Layout({ orgState, session, onStartSsoLogin, onLogout, onTrigger, flash
                 <button
                   type="button"
                   style={{ border: 'none', background: 'transparent', color: '#0f172a', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5, padding: 0, fontFamily: 'inherit', fontSize: 12 }}
-                  onClick={() => setSessionModalOpen(true)}
+                  aria-label={session.name || session.email || 'Tài khoản'} onClick={() => setSessionModalOpen(true)}
                 >
                   {session.tenant && <span className="vc-sso-tenant">{session.tenant}</span>}
                   <span className="vc-sso-name">{session.name || session.email || 'Tài khoản'}</span>
@@ -457,9 +458,7 @@ export default function App() {
   if (!isPublicRoute) {
     if (!session.checked || (!session.authenticated && (!ssoError || ssoRetrying))) {
       return (
-        <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#e2e8f0', fontFamily: 'inherit', padding: 24, textAlign: 'center' }}>
-          <div style={{ fontSize: 15, fontWeight: 600 }}>Đang đồng bộ phiên đăng nhập tập trung MiniSSO...</div>
-        </div>
+        <ReconcilePending full scene="session" label="Đang đồng bộ phiên đăng nhập tập trung MiniSSO..." />
       )
     }
     if (!session.authenticated) {

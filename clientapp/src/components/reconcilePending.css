@@ -1,0 +1,39 @@
+/* Scoped ledger/alignment motion. No canvas, timer, fake value or global theme changes. */
+.reconcile-pending{--rec-pending-line:#7188a7;--rec-pending-accent:#a66b30;min-width:0;color:#29496e}
+.reconcile-pending__surface{display:flex;align-items:center;gap:11px;min-width:0}
+.reconcile-pending__mark{width:39px;height:32px;flex:none;overflow:visible;fill:none;stroke-linecap:round;stroke-width:1.9}
+.reconcile-pending__rails{stroke:var(--rec-pending-line);opacity:.65}
+.reconcile-pending__balance{stroke:currentColor;stroke-width:2.2}
+.reconcile-pending__probe{stroke:var(--rec-pending-accent);stroke-width:3;transform:translateX(-11px)}
+.reconcile-pending__copy{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere;line-height:1.35}
+.reconcile-pending__copy strong{font-size:24px;letter-spacing:-.035em;font-weight:720}
+.reconcile-pending__copy span{font-size:inherit;font-weight:600}
+.reconcile-pending--full{--rec-pending-line:#899eb8;--rec-pending-accent:#e4b779;min-height:100dvh;display:grid;place-items:center;padding:22px;color:#f1f5fa;background:radial-gradient(ellipse at 48% 38%,#243853 0%,#101c2d 55%,#0e1826 100%)}
+.reconcile-pending--full .reconcile-pending__surface{width:min(100%,440px);padding:24px clamp(15px,4vw,28px);border:1px solid #506984;border-radius:14px;background:#1b2b40;box-shadow:0 18px 44px rgba(4,12,24,.2)}
+.reconcile-pending--full .reconcile-pending__mark{width:64px;height:48px}
+.reconcile-pending--full .reconcile-pending__copy span{color:#d5e0f0;font-size:14px}
+@keyframes reconcile-ledger-scan{0%,100%{transform:translateX(-11px)}50%{transform:translateX(11px)}}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-vc-micro="off"]):not([data-vm="off"]):not([data-vm-lite]) .reconcile-pending[data-reconcile-animate="on"] .reconcile-pending__probe{animation:reconcile-ledger-scan 1.65s ease-in-out infinite}
+}
+/* Only the native aging desk chrome: preserve all native controls and their callback/roles. */
+.reconcile-aging-shell>.vsky-topbar{border-bottom-color:#b7c6d8}
+.reconcile-aging-shell>.vsky-topbar :is(button,a,select):focus-visible{outline:2px solid #2b69ad;outline-offset:2px}
+@media(max-width:1024px){
+ .reconcile-aging-shell>.vsky-topbar{height:auto!important;min-height:56px;flex-wrap:wrap;gap:5px!important;padding:5px 8px!important;justify-content:flex-start}
+ .reconcile-aging-shell>.vsky-topbar .vsky-topbar-left,.reconcile-aging-shell>.vsky-topbar .vsky-topbar-right{display:contents!important}
+ .reconcile-aging-shell>.vsky-topbar .vsky-brand-cluster{gap:4px;flex:none}
+ .reconcile-aging-shell>.vsky-topbar :is(.vsky-hamburger,.vsky-brand,.vefx-trigger-btn,.vc-tb-btn,.vc-top-btn,.vc-org-select,.vmh-trigger-btn,.vint-trigger-btn,.vrbac-btn,select[data-no-translate],[data-no-translate]>button,.vc-sso-pill>button){min-height:44px!important;min-width:44px!important;max-width:100%;flex:none}
+ .reconcile-aging-shell>.vsky-topbar .rec-cmd-btn{display:inline-flex!important;align-items:center;justify-content:center;padding:0 8px}
+ .reconcile-aging-shell>.vsky-topbar .vc-org-select{max-width:92px;padding-inline:4px}
+ .reconcile-aging-shell>.vsky-topbar .vc-sso-pill{gap:4px;max-width:100%;padding:0 3px;min-height:44px;flex:none}
+ .reconcile-aging-shell>.vsky-topbar .vc-sso-pill>button:first-child{max-width:114px;overflow:hidden;justify-content:center}
+ .reconcile-aging-shell>.vsky-topbar .vc-sso-name{display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:82px}
+ .reconcile-aging-shell>.vsky-topbar .vc-sso-tenant{max-width:66px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media(max-width:768px){
+ .reconcile-aging-shell>.vsky-topbar .vsky-brand-name,.reconcile-aging-shell>.vsky-topbar .vc-kbd,.reconcile-aging-shell>.vsky-topbar .vc-tb-btn-label{display:none!important}
+ .reconcile-aging-shell>.vsky-topbar .vsky-brand{justify-content:center}
+ .reconcile-aging-shell>.vsky-topbar .vc-sso-pill>button:first-child{max-width:84px}
+ .reconcile-aging-shell>.vsky-topbar .vc-sso-pill .vc-sso-tenant{display:none}
+}

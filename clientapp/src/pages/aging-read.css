@@ -43,3 +43,27 @@
 @media(max-width:1000px){.aging-read-workspace .aging-read-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.aging-read-workspace .aging-read-charts{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:520px){.aging-read-workspace .aging-read-header,.aging-read-workspace .aging-read-controls{padding:14px}.aging-read-workspace .aging-read-scope{margin-inline:12px}.aging-read-workspace .aging-read-charts,.aging-read-workspace .aging-read-kpis,.aging-read-workspace .aging-read-list{margin-inline:12px}.aging-read-workspace .aging-read-tabs{width:100%}.aging-read-workspace .aging-read-tabs button{flex:1}.aging-read-workspace .aging-read-filter{max-width:100%;flex:1 1 100%}.aging-read-workspace .aging-read-filter label{flex-basis:100%}.aging-read-workspace .aging-read-detail-totals{grid-template-columns:minmax(0,1fr)}.aging-read-workspace .aging-read-panel{padding:12px}.aging-read-workspace .drawer-foot button{width:100%}}
 @media(prefers-reduced-motion:reduce){.aging-read-workspace .drawer-panel{animation:none}.aging-read-workspace .aging-read-tabs button,.aging-read-workspace .aging-read-code{transition:none}}
+
+/* The ledger scan is attached to the native read phase, not a simulated balance. */
+.aging-read-workspace .aging-read-status .reconcile-pending{--rec-pending-line:#9eafc5;--rec-pending-accent:#e4b779;color:inherit}
+.aging-read-workspace .aging-read-status{min-width:0;align-self:center;display:flex;align-items:center}
+.aging-read-workspace .drawer-panel .reconcile-pending{min-height:76px;border-bottom:1px solid #bdcadd}
+html:is([data-vc-micro="off"],[data-vm="off"],[data-vm-lite]) .aging-read-workspace :is(.drawer-panel,.aging-read-tabs button,.aging-read-code){animation:none!important;transition:none!important}
+@media(max-width:520px){
+ .aging-read-workspace .aging-read-header{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+ .aging-read-workspace .aging-read-header h1{font-size:22px;line-height:1.23}
+ .aging-read-workspace .aging-read-status{width:100%;max-width:none;min-height:48px;padding:8px 10px}
+ .aging-read-workspace .aging-read-controls{gap:8px}
+ .aging-read-workspace .aging-read-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .aging-read-workspace .aging-read-filter button{width:100%}
+}
+
+/* Keep native pagination clear of the fixed closed-shadow Copilot without moving it. */
+.reconcile-aging-shell .aging-read-list>.pager{justify-content:flex-start;column-gap:clamp(12px,2vw,24px);padding-inline-end:calc(180px + env(safe-area-inset-right,0px));box-sizing:border-box}
+.reconcile-aging-shell .aging-read-list>.pager .pager-right{min-width:0;max-width:100%;justify-content:flex-start;flex-wrap:wrap}
+html body .reconcile-aging-shell>.vsky-main:not(.is-flush){padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+@media(max-width:640px){
+ .reconcile-aging-shell .aging-read-list>.pager{padding-inline-end:calc(62px + env(safe-area-inset-right,0px));row-gap:8px}
+ .reconcile-aging-shell .aging-read-list>.pager .pager-right{display:grid;grid-template-columns:repeat(3,minmax(44px,max-content));gap:6px;justify-content:start}
+ .reconcile-aging-shell .aging-read-list>.pager .pager-right>span{grid-column:1/-1}
+}
